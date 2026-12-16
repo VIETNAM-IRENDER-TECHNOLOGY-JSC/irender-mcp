@@ -2,9 +2,9 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "net.irendering/gpu-cloud",
   "title": "iRender GPU Cloud",
-  "description": "List, boot and manage your own iRender GPU cloud machines from any MCP client.",
-  "version": "1.6.0",
-  "websiteUrl": "https://irendering.net",
+  "description": "MCP render farm: let AI agents boot, connect to and shut down your own multi-GPU iRender servers.",
+  "version": "1.6.1",
+  "websiteUrl": "https://irendering.net/mcp-render-farm/",
   "repository": {
     "url": "https://github.com/VIETNAM-IRENDER-TECHNOLOGY-JSC/irender-mcp",
     "source": "github"
