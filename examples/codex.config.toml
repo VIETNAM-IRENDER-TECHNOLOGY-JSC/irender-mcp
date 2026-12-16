@@ -1,0 +1,16 @@
+# Merge this table into ~/.codex/config.toml (every project)
+# or into <project>/.codex/config.toml (one trusted project).
+# Do not replace the rest of the file.
+
+[mcp_servers.irender]
+url = "https://mcp.irendering.net/mcp"
+# Boot usually takes 1–3 minutes, and the tool waits until the machine is up.
+# Codex's default tool timeout is 60 seconds.
+tool_timeout_sec = 300
+
+# Sign in with the browser (OAuth) the first time:
+#   codex mcp login irender
+#
+# Or use an API token from the iRender app (iRender APIs). Put the token in the
+# environment variable, never in this file:
+# bearer_token_env_var = "IRENDER_API_TOKEN"

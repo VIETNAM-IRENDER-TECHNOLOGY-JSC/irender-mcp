@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "irender": {
+      "type": "http",
+      "url": "https://mcp.irendering.net/mcp"
+    }
+  }
+}
