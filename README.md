@@ -1,14 +1,20 @@
-# iRender GPU Cloud
+# iRender MCP Render Farm
 
-iRender GPU Cloud is an MCP server for your iRender account. Claude Code, Codex, Cursor, or any MCP client can list your GPU images, check the balance and which machines are free, create an image, boot it, open it with Remote Desktop or SSH, turn Cinema 4D, Redshift, or Octane licenses on, and shut it down.
+MCP render farm: let AI agents boot, connect to and shut down your own multi-GPU iRender servers.
 
-The server is hosted. This repository is the public description and the client examples. Connect to:
+iRender is an MCP render farm. This render farm MCP server lets Claude Code, Codex, Cursor, or any MCP client use your iRender account on the render farm: list your GPU servers, check the balance and which render farm machines are free, create an image, boot a multi-GPU render farm server, open it with Remote Desktop or SSH, turn Cinema 4D, Redshift, or Octane licenses on, and shut the render farm server down.
+
+The render farm is hosted. This repository is the public description and the client examples for the iRender render farm. Connect to the render farm endpoint:
 
 `https://mcp.irendering.net/mcp`
 
-Transport is Streamable HTTP. The server does not keep a session. Every tool call carries your account token. Each tool answers in the same shape as the iRender API: `result`, `errorCode`, `message`, `data`. `errorCode` 1 means success. Any other code is a refusal.
+Guide: [MCP render farm](https://irendering.net/mcp-render-farm/).
 
-Server version **1.6.0**. 32 tools.
+Transport is Streamable HTTP. The render farm server does not keep a session. Every tool call carries your account token. Each tool answers in the same shape as the iRender API: `result`, `errorCode`, `message`, `data`. `errorCode` 1 means success. Any other code is a refusal.
+
+Server version **1.6.1**. 32 tools.
+
+An MCP render farm is a GPU render farm that AI agents drive. On this render farm an agent can boot 1, 2, 4, or 8 GPU servers, connect to the render farm machine, render in Blender, Cinema 4D (Redshift, Octane), or Houdini, and shut the render farm server down when the job is done. The render farm bills like a rental in the iRender app.
 
 ## Quick start
 
@@ -64,9 +70,9 @@ To disconnect an OAuth app: web app, **iRender APIs**, **Connected AI apps (MCP)
 
 `GET https://mcp.irendering.net/health` checks the service and needs no token. While MCP is switched off, the other paths return 503.
 
-## How to use it
+## How to use the render farm
 
-1. Call `list_images` and read that image's `rules` before boot, shutdown, or attaching a plan.
+1. Call `list_images` and read that image's `rules` before you boot, shut down, or attach a plan on the render farm.
 2. `get_server_availability` shows whether a package still has a free machine. If it does not, move the image with `change_image_package` while it is OFF.
 3. `boot_image`, `shutdown_image`, `restart_image`, and `reset_image` wait until they finish and report progress. Boot usually takes 1–3 minutes. If `message` is `STILL_IN_PROGRESS`, call `wait_for_image`.
 4. A RUNNING image gets its `.rdp` file from `get_remote_desktop_file`. Windows needs `set_ssh` before `get_ssh`. Ubuntu already has SSH.
@@ -76,9 +82,9 @@ These actions spend balance or send a request to iRender: `boot_image`, `create_
 
 `shutdown_image`, `restart_image`, and `reset_image` discard unsaved work on the machine.
 
-Prices are the rental prices shown in the iRender app for that package. See [irendering.net](https://irendering.net).
+Prices on the render farm are the rental prices shown in the iRender app for that package. See the [MCP render farm](https://irendering.net/mcp-render-farm/) page.
 
-## Tools
+## Render farm tools
 
 ### Images
 
@@ -141,9 +147,9 @@ Windows images that are running, with SSH ready. Ubuntu does not use this group.
 | `list_extra_services` | Read | Extra-service requests, newest first: type, status (`Pending`, `InProgress`, `Approved`, `Rejected`), image, value, note. |
 | `create_extra_service` | Write | Opens a request and leaves it `Pending`. `type` is `image_limit`, `storage_limit`, `open_port`, `nvlink`, `parsec`, `hardware_change`, or `license`. `imageId` is required except for the two limit types. A machine fault is reported in the app, not with this tool. `note` is at most 1000 characters. |
 
-## Safety
+## Render farm safety
 
-Confirm with the account owner before any tool that spends money or discards unsaved work.
+Confirm with the account owner before any render farm tool that spends money or discards unsaved work. Booting a render farm server starts paid use. Shutting a render farm server down discards unsaved work on that machine.
 
 - Read tools (`list_images`, `get_image`, `get_balance`, and the other read tools above) do not start a rental.
 - `boot_image` starts paid use. Code 4 means the balance is too low. Code 6 means the package has no free machine.
@@ -170,15 +176,16 @@ Confirm with the account owner before any tool that spends money or discards uns
 
 Some refusals come back as text in `message`: `STILL_IN_PROGRESS`, `SSH_NOT_READY`, `WINDOWS_ONLY`, `NOT_RUNNING`, `BAD_IMAGE_ID`, `BAD_SWITCH`, `BAD_DRIVE_LETTER`, `LICENSE_CLI_MISSING`, `PLAN_ALREADY_ACTIVE`, `NO_RENTAL_PLAN`, `RENTAL_PLAN_REQUIRED`, `RENTAL_PLAN_RUNNING_CONTACT_SUPPORT`, `RENTAL_PLAN_TOO_SHORT`.
 
-## Coming soon
+## Coming soon on the render farm
 
-These are not on the server yet. Clients cannot call them.
+These render farm tools are not on the server yet. Clients cannot call them.
 
-- Upload a project to the Z: (input) drive.
-- Download an output file from the Y: drive.
+- Upload a project to the Z: (input) drive of the render farm server.
+- Download an output file from the Y: drive of the render farm server.
 
 ## Links
 
+- MCP render farm: [https://irendering.net/mcp-render-farm/](https://irendering.net/mcp-render-farm/)
 - Website: [https://irendering.net](https://irendering.net)
 - Privacy policy: [https://irendering.net/privacy-policy/](https://irendering.net/privacy-policy/)
 - Endpoint: `https://mcp.irendering.net/mcp`
@@ -187,4 +194,4 @@ These are not on the server yet. Clients cannot call them.
 
 ## License
 
-The files in this repository are under the [MIT License](LICENSE). The hosted MCP server is a service from VIET NAM IRENDER TECHNOLOGY JOINT STOCK COMPANY.
+The files in this repository are under the [MIT License](LICENSE). The hosted MCP render farm is a service from VIET NAM IRENDER TECHNOLOGY JOINT STOCK COMPANY.
