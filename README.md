@@ -2,7 +2,7 @@
 
 MCP render farm: let AI agents boot, connect to and shut down your own multi-GPU iRender servers.
 
-iRender is an MCP render farm. This render farm MCP server lets Claude Code, Codex, Cursor, or any MCP client use your iRender account on the render farm: list your GPU servers, check the balance and which render farm machines are free, create an image, boot a multi-GPU render farm server, open it with Remote Desktop or SSH, turn Cinema 4D, Redshift, or Octane licenses on, and shut the render farm server down.
+iRender GPU Cloud is an MCP render farm. This render farm MCP server lets Claude Code, Codex, Cursor, or any MCP client use your iRender account on the render farm: list your GPU servers, check the balance and which render farm machines are free, create an image, boot a multi-GPU render farm server, open it with Remote Desktop or SSH, turn Cinema 4D, Redshift, or Octane licenses on, and shut the render farm server down.
 
 The render farm is hosted. This repository is the public description and the client examples for the iRender render farm. Connect to the render farm endpoint:
 
