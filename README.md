@@ -176,12 +176,20 @@ Confirm with the account owner before any render farm tool that spends money or 
 
 Some refusals come back as text in `message`: `STILL_IN_PROGRESS`, `SSH_NOT_READY`, `WINDOWS_ONLY`, `NOT_RUNNING`, `BAD_IMAGE_ID`, `BAD_SWITCH`, `BAD_DRIVE_LETTER`, `LICENSE_CLI_MISSING`, `PLAN_ALREADY_ACTIVE`, `NO_RENTAL_PLAN`, `RENTAL_PLAN_REQUIRED`, `RENTAL_PLAN_RUNNING_CONTACT_SUPPORT`, `RENTAL_PLAN_TOO_SHORT`.
 
-## Coming soon on the render farm
+## Files on Z: and Y:
 
-These render farm tools are not on the server yet. Clients cannot call them.
+The file bytes do not pass through the MCP call. Each tool answers a `curl` command (or part urls) for a client that can run a shell, such as Claude Code. Do not paste the key or the urls into chat, git, or a log. A folder upload is one call per file, or a zip first. A file already at that path on Z: is replaced.
 
-- Upload a project to the Z: (input) drive of the render farm server.
-- Download an output file from the Y: drive of the render farm server.
+The public server does not list these tools yet. They are registered only when file transfer tools are switched on.
+
+| Tool | | What it does |
+|---|---|---|
+| `upload_to_z` | Write | How to put one local file on the account's Z: drive (input, mounted by every image). Parameters: `path` (relative to the Z: root, `/` between folders, folders are created), `sizeBytes`. `method` `sftp`: one POST, the file is on Z: at once. `method` `multipart`: PUT each part to its url, keep every `ETag`, then call `complete_z_upload`. The file reaches Z: a few minutes later. |
+| `get_z_upload_urls` | Read | More part urls of a multipart upload (the first call returns at most 100), or fresh urls after they expire (30 minutes). Parameters: `staging`, `path`, `uploadId` from `upload_to_z`, `fromPart` (1 is the first part), `count` 1–100 (default 100). |
+| `complete_z_upload` | Write | Finishes a multipart upload after every part is sent, then queues the copy onto Z:. Parameters: `staging`, `path`, `uploadId`, and `etags` (the `ETag` of each part, part 1 first). |
+| `download_from_y` | Read | How to fetch a file, or the files of a folder, from the account's Y: drive (output). Parameter: `path` relative to the Y: root, for example `renders/frame_0001.png` or `renders`. `method` `sftp`: run `command` for that file. `method` `presigned`: GET each url (urls last 6 hours; a folder answers at most 100 files). `method` `requested` with message `SYNC_REQUESTED`: the files are still only on the machine and a copy is in progress; call again in a few minutes. |
+
+Refusals for this group, in `message`: `BAD_PATH`, `BAD_SIZE`, `BAD_UPLOAD`, `BAD_ETAGS`, `FILE_TOO_LARGE`, `FILE_TRANSFER_DISABLED`, `FILE_TRANSFER_UNAVAILABLE`, `FILE_TRANSFER_FAILED`. `SYNC_REQUESTED` is a success (`errorCode` 1) that means the Y: copy is not ready yet.
 
 ## Links
 
