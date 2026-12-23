@@ -76,7 +76,7 @@ To disconnect an OAuth app: web app, **iRender APIs**, **Connected AI apps (MCP)
 2. `get_server_availability` shows whether a package still has a free machine. If it does not, move the image with `change_image_package` while it is OFF.
 3. `boot_image`, `shutdown_image`, `restart_image`, and `reset_image` wait until they finish and report progress. Boot usually takes 1–3 minutes. If `message` is `STILL_IN_PROGRESS`, call `wait_for_image`.
 4. A RUNNING image gets its `.rdp` file from `get_remote_desktop_file`. Windows needs `set_ssh` before `get_ssh`. Ubuntu already has SSH.
-5. A package with `rentalPlanOnly` (for example GPU Server 3S / 3i) cannot boot by the hour. Call `set_rental_plan` for at least `minimumPlanHours`, then `boot_image`. An hourly session bills at least `minimumSessionCharge`, then by the minute. An image inside a rental plan cannot be shut down before the plan ends.
+5. A package with `rentalPlanOnly` true in `list_packages` cannot boot by the hour. Call `set_rental_plan` for at least `minimumPlanHours`, then `boot_image`. An hourly session bills at least `minimumSessionCharge`, then by the minute. An image inside a rental plan cannot be shut down before the plan ends.
 
 These actions spend balance or send a request to iRender: `boot_image`, `create_image`, `set_rental_plan`, `extend_rental_plan`, `change_image_package`, `schedule_shutdown`, `update_image_settings`, `set_ssh`, `create_extra_service`.
 
