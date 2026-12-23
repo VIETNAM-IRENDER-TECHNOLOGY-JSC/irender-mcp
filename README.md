@@ -12,7 +12,7 @@ Guide: [MCP render farm](https://irendering.net/mcp-render-farm/).
 
 Transport is Streamable HTTP. The render farm server does not keep a session. Every tool call carries your account token. Each tool answers in the same shape as the iRender API: `result`, `errorCode`, `message`, `data`. `errorCode` 1 means success. Any other code is a refusal.
 
-Server version **1.6.1**. 32 tools.
+Server version **1.7.0**. 38 tools, including 5 file transfer tools.
 
 An MCP render farm is a GPU render farm that AI agents drive. On this render farm an agent can boot 1, 2, 4, or 8 GPU servers, connect to the render farm machine, render in Blender, Cinema 4D (Redshift, Octane), or Houdini, and shut the render farm server down when the job is done. The render farm bills like a rental in the iRender app.
 
@@ -103,8 +103,9 @@ Prices on the render farm are the rental prices shown in the iRender app for tha
 | `schedule_shutdown` | Write | Shuts a running image down later (`inMinutes`, or `shutdownAt` as ISO 8601 with a timezone), or `cancel`s a pending schedule. From 1 minute to 30 days. Cannot fire before a running rental plan ends. |
 | `get_image_settings` | Read | Hardware fixation, internet, drive letters, and whether a rental plan keeps running after it ends. |
 | `update_image_settings` | Write | Changes only the fields you pass. Switches are `on` / `off`. Drive letters are one letter, never `C`. Defaults are Z input, Y output, X software, and the three letters must differ. |
+| `list_preinstalled` | Read | The pre-installed software a new image of a package can start from (rendering apps, plugins, drivers): id, name, description, software, `noSoftware` (a clean OS), OS version and build. The first item is the default. Parameters: `packageId`, `operatingSystem`. Pass the chosen id to `create_image` as `preInstalledId`. |
 
-`create_image` parameters: `name` (1–100), `packageId` (id or exact name; the package must allow create), `operatingSystem` `windows` (default) or `ubuntu`, empty `plan` for hourly, `planUnits` 1–60, `continueRunning` true to keep billing hourly after the plan.
+`create_image` parameters: `name` (1–100), `packageId` (id or exact name; the package must allow create), `operatingSystem` `windows` (default) or `ubuntu`, empty `plan` for hourly, `planUnits` 1–60, `continueRunning` true to keep billing hourly after the plan, `preInstalledId` from `list_preinstalled` (0 = the package default, no pre-installed software).
 
 ### Packages, balance, account
 
@@ -180,7 +181,7 @@ Some refusals come back as text in `message`: `STILL_IN_PROGRESS`, `SSH_NOT_READ
 
 The file bytes do not pass through the MCP call. Each tool answers a `curl` command (or part urls) for a client that can run a shell, such as Claude Code. Do not paste the key or the urls into chat, git, or a log. A folder upload is one call per file, or a zip first. A file already at that path on Z: is replaced.
 
-The public server does not list these tools yet. They are registered only when file transfer tools are switched on.
+These five tools are live on the public server. They need a client that can run shell commands, such as Claude Code.
 
 | Tool | | What it does |
 |---|---|---|
@@ -188,6 +189,7 @@ The public server does not list these tools yet. They are registered only when f
 | `get_z_upload_urls` | Read | More part urls of a multipart upload (the first call returns at most 100), or fresh urls after they expire (30 minutes). Parameters: `staging`, `path`, `uploadId` from `upload_to_z`, `fromPart` (1 is the first part), `count` 1–100 (default 100). |
 | `complete_z_upload` | Write | Finishes a multipart upload after every part is sent, then queues the copy onto Z:. Parameters: `staging`, `path`, `uploadId`, and `etags` (the `ETag` of each part, part 1 first). |
 | `download_from_y` | Read | How to fetch a file, or the files of a folder, from the account's Y: drive (output). Parameter: `path` relative to the Y: root, for example `renders/frame_0001.png` or `renders`. `method` `sftp`: run `command` for that file. `method` `presigned`: GET each url (urls last 6 hours; a folder answers at most 100 files). `method` `requested` with message `SYNC_REQUESTED`: the files are still only on the machine and a copy is in progress; call again in a few minutes. |
+| `get_sync_jobs` | Read | The account's sync jobs, newest first: the copies between iRender's storage and Z: / Y: (the job `complete_z_upload` queued, or the one `download_from_y` requested). `state` `queued` / `running`: still copying; `done`: the file is on Z: or ready on Y:; `failed` / `canceled`: try again. Parameters: `jobId` (0 = the latest jobs), `limit` 1–50 (default 10). |
 
 Refusals for this group, in `message`: `BAD_PATH`, `BAD_SIZE`, `BAD_UPLOAD`, `BAD_ETAGS`, `FILE_TOO_LARGE`, `FILE_TRANSFER_DISABLED`, `FILE_TRANSFER_UNAVAILABLE`, `FILE_TRANSFER_FAILED`. `SYNC_REQUESTED` is a success (`errorCode` 1) that means the Y: copy is not ready yet.
 

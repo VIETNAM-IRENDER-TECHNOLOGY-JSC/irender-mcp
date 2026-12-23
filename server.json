@@ -3,7 +3,7 @@
   "name": "net.irendering/gpu-cloud",
   "title": "iRender GPU Cloud",
   "description": "MCP render farm: let AI agents boot, connect to and shut down your own multi-GPU iRender servers.",
-  "version": "1.6.1",
+  "version": "1.7.0",
   "websiteUrl": "https://irendering.net/mcp-render-farm/",
   "repository": {
     "url": "https://github.com/VIETNAM-IRENDER-TECHNOLOGY-JSC/irender-mcp",
