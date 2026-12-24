@@ -46,7 +46,7 @@ codex mcp add irender --url https://mcp.irendering.net/mcp
 codex mcp login irender
 ```
 
-Or merge [`examples/codex.config.toml`](examples/codex.config.toml) into `~/.codex/config.toml`. Boot usually takes 3–10 minutes and the tool waits until it finishes, so the example sets `tool_timeout_sec` to 600.
+Or merge [`examples/codex.config.toml`](examples/codex.config.toml) into `~/.codex/config.toml`. Boot takes 3–10 minutes depending on the size of the image (template) and the tool waits until it finishes, so the example sets `tool_timeout_sec` to 600.
 
 ### Cursor
 
@@ -74,7 +74,7 @@ To disconnect an OAuth app: web app, **API & MCP**, tab **AI apps (MCP)**, **Con
 
 1. Call `list_images` and read that image's `rules` before you boot, shut down, or attach a plan on the render farm.
 2. `get_server_availability` shows whether a package still has a free machine. If it does not, move the image with `change_image_package` while it is OFF.
-3. `boot_image`, `shutdown_image`, `restart_image`, and `reset_image` wait until they finish and report progress. Boot usually takes 3–10 minutes. If `message` is `STILL_IN_PROGRESS`, call `wait_for_image`.
+3. `boot_image`, `shutdown_image`, `restart_image`, and `reset_image` wait until they finish and report progress. Boot takes 3–10 minutes depending on the size of the image (template). If `message` is `STILL_IN_PROGRESS`, call `wait_for_image`.
 4. A RUNNING image gets its `.rdp` file from `get_remote_desktop_file`. Windows needs `set_ssh` before `get_ssh`. Ubuntu already has SSH.
 5. A package with `rentalPlanOnly` true in `list_packages` cannot boot by the hour. Call `set_rental_plan` for at least `minimumPlanHours`, then `boot_image`. An hourly session bills at least `minimumSessionCharge`, then by the minute. An image inside a rental plan cannot be shut down before the plan ends.
 
