@@ -76,7 +76,7 @@ To disconnect an OAuth app: web app, **API & MCP**, tab **AI apps (MCP)**, **Con
 2. `get_server_availability` shows whether a package still has a free machine. If it does not, move the image with `change_image_package` while it is OFF.
 3. `boot_image`, `shutdown_image`, `restart_image`, and `reset_image` wait until they finish and report progress. Boot takes 3–10 minutes depending on the size of the image (template). If `message` is `STILL_IN_PROGRESS`, call `wait_for_image`.
 4. A RUNNING image gets its `.rdp` file from `get_remote_desktop_file`. Windows needs `set_ssh` before `get_ssh`. Ubuntu already has SSH.
-5. A package with `rentalPlanOnly` true in `list_packages` cannot boot by the hour. Call `set_rental_plan` for at least `minimumPlanHours`, then `boot_image`. An hourly session bills at least `minimumSessionCharge`, then by the minute. An image inside a rental plan cannot be shut down before the plan ends.
+5. A package with `startsWithRentalPlan` true in `list_packages` starts with a rental plan: it cannot boot by the hour. Call `set_rental_plan` for at least `minimumPlanHours`, then `boot_image`. When the plan ends the image can keep running by the hour (`continueRunning`); after a shutdown the next boot needs a plan again. (`rentalPlanOnly` is the older name of the same flag.) An hourly session bills at least `minimumSessionCharge`, then by the minute. An image inside a rental plan cannot be shut down before the plan ends.
 
 These actions spend balance or send a request to iRender: `boot_image`, `create_image`, `set_rental_plan`, `extend_rental_plan`, `change_image_package`, `schedule_shutdown`, `update_image_settings`, `set_ssh`, `create_extra_service`.
 
@@ -111,7 +111,7 @@ Prices on the render farm are the rental prices shown in the iRender app for tha
 
 | Tool | | What it does |
 |---|---|---|
-| `list_packages` | Read | Packages this account may use: GPU count, hourly price, plan prices, `rentalPlanOnly`, `minimumPlanHours`, `minimumSessionCharge`, rules. |
+| `list_packages` | Read | Packages this account may use: GPU count, hourly price, plan prices, `startsWithRentalPlan`, `minimumPlanHours`, `minimumSessionCharge`, rules. |
 | `get_server_availability` | Read | Free machines per package right now, split by Windows and Ubuntu. Zero free machines makes boot return code 6. |
 | `get_balance` | Read | Main points, bonus points, and the total. |
 | `get_user_info` | Read | The signed-in account: login, name, email, level, status, country, timezone, created date, balance, image count, running image count. |
