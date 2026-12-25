@@ -12,13 +12,15 @@ Guide: [MCP render farm](https://irendering.net/mcp-render-farm/).
 
 Transport is Streamable HTTP. The render farm server does not keep a session. Every tool call carries your account token. Each tool answers in the same shape as the iRender API: `result`, `errorCode`, `message`, `data`. `errorCode` 1 means success. Any other code is a refusal.
 
-Server version **1.7.0**. 38 tools, including 5 file transfer tools.
+Answers about images and money also carry `money`: `mainBalance`, `bonusBalance`, `runningCost` (sessions running now, billed when they end), `available`, `spentToday` (since 00:00 UTC), `costPerHour`, `hoursLeft`, and `running` with the cost of each running image, its plan end and its scheduled shutdown, and `limit` (what the customer lets this app spend, and what is left today). A refusal carries `recovery`: `retryable`, `retryAfterSeconds`, `nextTool`, and `userAction` (what to tell the customer).
+
+Server version **1.7.0**. 42 tools, including 5 file transfer tools.
 
 An MCP render farm is a GPU render farm that AI agents drive. On this render farm an agent can boot 1, 2, 4, or 8 GPU servers, connect to the render farm machine, render in Blender, Cinema 4D (Redshift, Octane), or Houdini, and shut the render farm server down when the job is done. The render farm bills like a rental in the iRender app.
 
 ## Quick start
 
-Sign in once in the browser (OAuth 2.1). The client opens the iRender page, you check the app name, and you click **Allow**. The client stores an access token (`irmcp_…`) and refreshes it. That token is not limited by the domain or IP list on an API token.
+Sign in once in the browser (OAuth 2.1). The client opens the iRender page, you check the app name, choose what the app may do (see [What the app may do](#what-the-app-may-do)), and click **Allow**. The client stores an access token (`irmcp_…`) and refreshes it. That token is not limited by the domain or IP list on an API token.
 
 ### Claude Code
 
@@ -46,7 +48,7 @@ codex mcp add irender --url https://mcp.irendering.net/mcp
 codex mcp login irender
 ```
 
-Or merge [`examples/codex.config.toml`](examples/codex.config.toml) into `~/.codex/config.toml`. Boot takes 3–10 minutes depending on the size of the image (template) and the tool waits until it finishes, so the example sets `tool_timeout_sec` to 600.
+Or merge [`examples/codex.config.toml`](examples/codex.config.toml) into `~/.codex/config.toml`. Boot takes 3–10 minutes depending on the size of the image (template), but each tool call answers within 45 seconds, so Codex's default timeout works.
 
 ### Cursor
 
@@ -64,9 +66,29 @@ Copy [`examples/cursor.mcp.json`](examples/cursor.mcp.json) to `.cursor/mcp.json
 
 ### API token
 
-Create a key in the iRender web app, page **API & MCP**, tab **AI apps (MCP)** (one key per AI app). The API token on tab **REST API** works too. Send it as `Authorization: Bearer <token>` or as the header `X-Api-Token`. A client that can only store a URL may use `https://mcp.irendering.net/mcp/<token>`. Keep that URL off git and out of chat logs. The domain and IP list on the token is not applied to MCP calls.
+Create a key in the iRender web app, page **API & MCP**, tab **AI apps (MCP)** (one key per AI app). The API token on tab **REST API** works too. Send it as `Authorization: Bearer <token>` or as the header `X-Api-Token`. Do not put the key in the URL: URLs end up in logs, so a new key used that way may only view. The domain and IP list on the token is not applied to MCP calls.
 
-To disconnect an OAuth app: web app, **API & MCP**, tab **AI apps (MCP)**, **Connected AI apps (MCP)**, **Disconnect**.
+To disconnect an OAuth app: web app, **API & MCP**, tab **AI apps (MCP)**, **Connected AI apps (MCP)**, **Disconnect**. **Stop all AI apps** on the same tab disconnects every app and key at once; your images keep running. The tab also shows what each app did in the last 90 days.
+
+### What the app may do
+
+You choose it for each app and each key, and can change it later with **Edit** on tab **AI apps (MCP)**:
+
+| Permission | The app may |
+|---|---|
+| View only | See images, balance, packages and history. |
+| Operate | Also shut down, restart, reset, connect (Remote Desktop, SSH), move files, licenses, settings. |
+| Operate and spend | Also boot, create images, set and extend rental plans, change the package, request extra services. |
+| Custom | What you tick: boot, shut down and restart, create images and buy plans, connect, move files, licenses and settings. Also on which images: all, or only the ones you choose. |
+
+- **Only these images** (Custom): the app cannot see details of your other images or use them, and an image it creates is added. Your balance and history stay visible to it, and Z: and Y: are shared by the whole account.
+- **SSH** lets an app run any command on the image, and read and change files on Z: and Y:.
+- **Limit per day**: an app that spends always has one, 50 credits unless you change it. It counts from 00:00 UTC: the rental plans the app buys and the pay-as-you-go images it boots. A call that would pass it is refused and nothing is charged. When running images reach it, they are shut down. A limit per session is optional.
+- **Approval**: a rental plan longer than a day cannot be ended early, so it waits until you approve it in the web app, within 30 minutes. A plan you approved does not count toward the limit.
+- **Idle shutdown**: an image the app booted shuts down after 15 minutes (you can change it, or turn it off) with no GPU or CPU work, no file copying and nobody connected. Images on a rental plan are not shut down. This is still being rolled out to the images: until then, do not rely on it, and shut an image down when its job is done.
+- **E-mails**: when an idle image shuts down, at 80% of a limit, at the limit, when a purchase waits for you, and when an image has been running long. Each can be turned off.
+
+Apps connected before these choices existed keep what they had, except that a rental plan longer than a day needs your approval. The API token on tab **REST API** has no limit: use a key instead.
 
 `GET https://mcp.irendering.net/health` checks the service and needs no token. While MCP is switched off, the other paths return 503.
 
@@ -74,7 +96,7 @@ To disconnect an OAuth app: web app, **API & MCP**, tab **AI apps (MCP)**, **Con
 
 1. Call `list_images` and read that image's `rules` before you boot, shut down, or attach a plan on the render farm.
 2. `get_server_availability` shows whether a package still has a free machine. If it does not, move the image with `change_image_package` while it is OFF.
-3. `boot_image`, `shutdown_image`, `restart_image`, and `reset_image` wait until they finish and report progress. Boot takes 3–10 minutes depending on the size of the image (template). If `message` is `STILL_IN_PROGRESS`, call `wait_for_image`.
+3. `boot_image`, `shutdown_image`, `restart_image`, and `reset_image` answer within 45 seconds. Boot takes 3–10 minutes depending on the size of the image (template). If `message` is `STILL_IN_PROGRESS`, call `wait_for_image` until it is done; do not repeat the action. In Claude Code, `waitUntilDone` true waits up to 15 minutes in the background instead.
 4. A RUNNING image gets its `.rdp` file from `get_remote_desktop_file`. Windows needs `set_ssh` before `get_ssh`. Ubuntu already has SSH.
 5. A package with `startsWithRentalPlan` true in `list_packages` starts with a rental plan: it cannot boot by the hour. Call `set_rental_plan` for at least `minimumPlanHours`, then `boot_image`. When the plan ends the image can keep running by the hour (`continueRunning`); after a shutdown the next boot needs a plan again. An hourly session bills at least `minimumSessionCharge`, then by the minute. An image inside a rental plan cannot be shut down before the plan ends.
 
@@ -84,6 +106,8 @@ These actions spend balance or send a request to iRender: `boot_image`, `create_
 
 Prices on the render farm are the rental prices shown in the iRender app for that package. See the [MCP render farm](https://irendering.net/mcp-render-farm/) page.
 
+6. To know what a call would cost, send `dryRun` true to `boot_image`, `create_image`, `set_rental_plan`, or `extend_rental_plan`. It checks permission, balance, limit, free machines and state, answers `DRY_RUN_OK` or the refusal the real call would get, and changes nothing.
+
 ## Render farm tools
 
 ### Images
@@ -92,9 +116,9 @@ Prices on the render farm are the rental prices shown in the iRender app for tha
 |---|---|---|
 | `list_images` | Read | Images on the account, newest first: id, name, status, package, OS, hourly price, rental plan, and rules. No parameters. |
 | `get_image` | Read | One image. Parameter: `imageId`. |
-| `wait_for_image` | Read | Waits until the image leaves STARTING, PROCESSING, RESTARTING, RESET, or CREATING. `maxWaitSeconds` is 5–55, default 45. Call again if it is still moving. |
-| `create_image` | Write | Creates an image on a package. Hourly by default: nothing is charged until boot. A `plan` (`hour`, `3hours`, `6hours`, `day`, `week`, `month`) plus `planUnits` buys a rental plan; the balance is checked now and `planPrice` is charged when the window opens on the first boot. The image is built in the background (`PROCESSING`). Wait until `bootReady` is true. |
-| `boot_image` | Write | Starts the rental and charges by the hour, or opens an attached rental plan. Default `waitUntilDone` is true. |
+| `wait_for_image` | Read | Waits until the image leaves STARTING, PROCESSING, RESTARTING, RESET, or CREATING. `maxWaitSeconds` is 5–42, default 40. Call again while `message` is `STILL_IN_PROGRESS`. |
+| `create_image` | Write | Creates an image on a package. Hourly by default: nothing is charged until boot. A `plan` (`hour`, `3hours`, `6hours`, `day`, `week`, `month`) plus `planUnits` buys a rental plan; the balance is checked now and `planPrice` is charged when the window opens on the first boot. The image is built in the background (`PROCESSING`). Wait until `bootReady` is true. Takes an `idempotencyKey`. |
+| `boot_image` | Write | Starts the rental and charges by the hour, or opens an attached rental plan. Answers within 45 seconds; `waitUntilDone` (default false) true waits until it is done. |
 | `shutdown_image` | Write | Shuts a running image down and ends the session. Check `canShutdown` first. A rental plan that is still running returns code 2003. |
 | `restart_image` | Write | Restarts the OS of a running image that still responds. |
 | `reset_image` | Write | Hard-resets a running image that no longer responds. If it still responds, use `restart_image`. |
@@ -105,7 +129,11 @@ Prices on the render farm are the rental prices shown in the iRender app for tha
 | `update_image_settings` | Write | Changes only the fields you pass. Switches are `on` / `off`. Drive letters are one letter, never `C`. Defaults are Z input, Y output, X software, and the three letters must differ. |
 | `list_preinstalled` | Read | The pre-installed software a new image of a package can start from (rendering apps, plugins, drivers): id, name, description, software, `noSoftware` (a clean OS), OS version and build. The first item is the default. Parameters: `packageId`, `operatingSystem`. Pass the chosen id to `create_image` as `preInstalledId`. |
 
-`create_image` parameters: `name` (1–100), `packageId` (id or exact name; the package must allow create), `operatingSystem` `windows` (default) or `ubuntu`, empty `plan` for hourly, `planUnits` 1–60, `continueRunning` true to keep billing hourly after the plan, `preInstalledId` from `list_preinstalled` (0 = the package default, no pre-installed software).
+`create_image` parameters: `name` (1–100), `packageId` (id or exact name; the package must allow create), `operatingSystem` `windows` (default) or `ubuntu`, empty `plan` for hourly, `planUnits` (see Plan length), `continueRunning` true to keep billing hourly after the plan, `preInstalledId` from `list_preinstalled` (0 = the package default, no pre-installed software).
+
+Plan length (`create_image`, `set_rental_plan`, `extend_rental_plan`): `planUnits` is 1–365 for `day`, 1, 3 or 6 for `month` (30 days each), and 1–60 for `hour`, `3hours`, `6hours` and `week`.
+
+Repeating a call (`create_image`, `set_rental_plan`, `extend_rental_plan`): send an `idempotencyKey`, one per purchase, and repeat the same key if the answer is lost. It runs once and returns the first result (`ALREADY_DONE`) for 24 hours. Without a key, the same call within 60 seconds is not run (code 2005).
 
 ### Packages, balance, account
 
@@ -119,8 +147,17 @@ Prices on the render farm are the rental prices shown in the iRender app for tha
 | `get_payment_history` | Read | Top-ups, newest first. |
 | `get_transaction_history` | Read | Every balance movement: top-up, rental charge, refund, bonus. |
 | `get_token_info` | Read | The token in use: owner, created, expiry, declared domains and IPs. |
-| `set_rental_plan` | Write | Rents an existing image by plan instead of by the hour. The balance is checked now. `planPrice` is charged and the window opens when the image is RUNNING. An active plan returns `PLAN_ALREADY_ACTIVE`; use `extend_rental_plan`. |
-| `extend_rental_plan` | Write | Adds `planUnits` periods to an image that already has a plan (`fixedRental` true). Charged now. The window continues from the current end. An empty `plan` keeps the current period. |
+| `set_rental_plan` | Write | Rents an existing image by plan instead of by the hour. The balance is checked now. `planPrice` is charged and the window opens when the image is RUNNING. An active plan returns `PLAN_ALREADY_ACTIVE`; use `extend_rental_plan`. `chargedNow` tells if it was paid now, `billCode` is its bill. Takes an `idempotencyKey`. |
+| `extend_rental_plan` | Write | Adds `planUnits` periods to an image that already has a plan (`fixedRental` true). Charged now. The window continues from the current end. An empty `plan` keeps the current period. `billCode` is its bill. Takes an `idempotencyKey`. |
+
+### What the app may do
+
+| Tool | | What it does |
+|---|---|---|
+| `get_app_permission` | Read | The permissions (`view`, `boot`, `stop`, `buy`, `connect`, `files`, `manage`), the only images it may use (null = all), the limits, what is left today, and whether idle images shut down. `changeAt` is the page where the customer changes them. |
+| `lower_spending_limit` | Write | Lowers this app's own limit, for example to the budget of one job. It cannot raise it (`LIMIT_ONLY_LOWER`). |
+| `get_approval` | Read | An approval's status: `PENDING`, `APPROVED`, `DENIED`, `EXPIRED`, or `USED`. After `APPROVED`, repeat the purchase with exactly the same parameters. |
+| `set_auto_shutdown` | Write | For an image this app booted: minutes idle before it shuts down (5–240), and hours the app may stay silent about it (1–24, default 4). |
 
 ### Connect to the machine
 
@@ -146,7 +183,7 @@ Windows images that are running, with SSH ready. Ubuntu does not use this group.
 | Tool | | What it does |
 |---|---|---|
 | `list_extra_services` | Read | Extra-service requests, newest first: type, status (`Pending`, `InProgress`, `Approved`, `Rejected`), image, value, note. |
-| `create_extra_service` | Write | Opens a request and leaves it `Pending`. `type` is `image_limit`, `storage_limit`, `open_port`, `nvlink`, `parsec`, `hardware_change`, or `license`. `imageId` is required except for the two limit types. A machine fault is reported in the app, not with this tool. `note` is at most 1000 characters. |
+| `create_extra_service` | Write | Opens a request and leaves it `Pending`. `type` is `image_limit`, `storage_limit`, `open_port`, `hardware_change`, or `license`. `imageId` is required except for the two limit types. A machine fault is reported in the app, not with this tool. `note` is at most 1000 characters. |
 
 ## Render farm safety
 
@@ -163,19 +200,23 @@ Confirm with the account owner before any render farm tool that spends money or 
 
 | Code | Meaning | What to do |
 |---|---|---|
-| 1 | Success, or the command was queued and the tool waited until it finished. | Read `data`. |
+| 1 | Success. `STILL_IN_PROGRESS` in `message` means the command is still running: call `wait_for_image`. | Read `data`. |
 | 2 | The image is not in the state this command needs. May include `PLAN_ALREADY_ACTIVE` or `NO_RENTAL_PLAN`. | Read `get_image`. Extend a running plan, or attach a plan if it is hourly. |
 | 4 | Balance too low. | Top up in the web app or the desktop app. |
 | 6 | The package has no free machine. | Try later, or change package while the image is OFF. |
 | 9 | Cannot boot yet. Message `CURRENT_STATE_x`. | Read `get_image`. The image may be starting or processing. |
 | 2001 | The account is at its image limit. | `create_extra_service` with type `image_limit`. |
-| 2002 | `RENTAL_PLAN_REQUIRED`. This package boots only with a rental plan. | `set_rental_plan` for at least `minimumPlanHours`, then boot again. |
+| 2002 | `RENTAL_PLAN_REQUIRED`. This package starts with a rental plan. | `set_rental_plan` for at least `minimumPlanHours`, then boot again. |
 | 2003 | `RENTAL_PLAN_RUNNING_CONTACT_SUPPORT`. The plan is running. | Contact iRender support to stop early. |
 | 2004 | `RENTAL_PLAN_TOO_SHORT`. Shorter than `minimumPlanHours`. | Pick a longer period or raise `planUnits`. |
+| 2005 | `SAME_REQUEST_JUST_MADE` or `IDEMPOTENCY_KEY_REUSED`. Not run, nothing charged. | Read `data.reason`. To buy again on purpose, confirm with the customer and send a new `idempotencyKey`. |
+| 2006 | `PERMISSION_TOO_LOW`, `IMAGE_NOT_ALLOWED` or `KEY_IN_URL_VIEW_ONLY`. The customer does not let this app do it. | Tell the customer `data.changeAt`. |
+| 2007 | `SPENDING_LIMIT_REACHED`. The call would pass the customer's limit. Nothing charged. | Tell the customer `data.changeAt`, or wait for 00:00 UTC. |
+| 2008 | `APPROVAL_REQUIRED` or `APPROVAL_DENIED`. A rental plan longer than a day. Nothing charged. | Give the customer `data.approveAt`, then `get_approval`. |
 | 62004 | Another action on this image is still running. | Wait, then `get_image` or `wait_for_image`. |
 | 62001 / 62002 | Token invalid or expired. | Sign in to the `irender` server again. |
 
-Some refusals come back as text in `message`: `STILL_IN_PROGRESS`, `SSH_NOT_READY`, `WINDOWS_ONLY`, `NOT_RUNNING`, `BAD_IMAGE_ID`, `BAD_SWITCH`, `BAD_DRIVE_LETTER`, `LICENSE_CLI_MISSING`, `PLAN_ALREADY_ACTIVE`, `NO_RENTAL_PLAN`, `RENTAL_PLAN_REQUIRED`, `RENTAL_PLAN_RUNNING_CONTACT_SUPPORT`, `RENTAL_PLAN_TOO_SHORT`.
+Some refusals come back as text in `message`: `STILL_IN_PROGRESS`, `SSH_NOT_READY`, `WINDOWS_ONLY`, `NOT_RUNNING`, `BAD_IMAGE_ID`, `BAD_SWITCH`, `BAD_DRIVE_LETTER`, `LICENSE_CLI_MISSING`, `PLAN_ALREADY_ACTIVE`, `NO_RENTAL_PLAN`, `RENTAL_PLAN_REQUIRED`, `RENTAL_PLAN_RUNNING_CONTACT_SUPPORT`, `RENTAL_PLAN_TOO_SHORT`, `ALREADY_DONE`, `REQUEST_IN_PROGRESS`, `REQUEST_OUTCOME_UNKNOWN` (do not repeat; check the plan's end and the transaction history), `EXTRA_SERVICE_NOT_OFFERED`.
 
 ## Files on Z: and Y:
 
