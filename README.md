@@ -14,7 +14,7 @@ Transport is Streamable HTTP. The render farm server does not keep a session. Ev
 
 Answers about images and money also carry `money`: `mainBalance`, `bonusBalance`, `runningCost` (sessions running now, billed when they end), `available`, `spentToday` (since 00:00 UTC), `costPerHour`, `hoursLeft`, and `running` with the cost of each running image, its plan end and its scheduled shutdown, and `limit` (what the customer lets this app spend, and what is left today). A refusal carries `recovery`: `retryable`, `retryAfterSeconds`, `nextTool`, and `userAction` (what to tell the customer).
 
-Server version **1.7.0**. 45 tools, including 5 file transfer tools.
+Server version **1.7.0**. 46 tools, including 5 file transfer tools.
 
 An MCP render farm is a GPU render farm that AI agents drive. On this render farm an agent can boot 1, 2, 4, or 8 GPU servers, connect to the render farm machine, render in Blender, Cinema 4D (Redshift, Octane), or Houdini, and shut the render farm server down when the job is done. The render farm bills like a rental in the iRender app.
 
@@ -146,6 +146,7 @@ Repeating a call (`create_image`, `set_rental_plan`, `extend_rental_plan`): send
 | `get_billing_history` | Read | Rental sessions and what each one cost. `imageId` 0 means every image. `limit` 1–100, default 20. |
 | `get_payment_history` | Read | Top-ups, newest first. |
 | `list_payment_methods` | Read | How this account can top up: each method with its minimum and maximum in USD and, for an `amount`, the bonus points. |
+| `list_topup_promotions` | Read | The top-up promotions this account can use now: `title`, `description`, `imageUrl`, `endsOn`, `firstTopUpOnly`, and `bonus`: from which amount each payment method gives how much bonus. With an `amount`, also the bonus of that amount per method. |
 | `create_payment_link` | Write | Makes a link to top up: `checkoutUrl`, `paymentId`, `points`, `bonusPoints`, `expiresAt`. Parameters: `amount` (USD), `method` from `list_payment_methods`. Making the link charges nothing: the customer opens it and pays. Needs the `topup` permission. |
 | `get_payment_status` | Read | Whether a top-up was paid: `WAITING`, `PAID_NOT_CREDITED`, `CREDITED` (the points are in the balance), or `FAILED`. `maxWaitSeconds` 0–42, default 0. |
 | `get_transaction_history` | Read | Every balance movement: top-up, rental charge, refund, bonus. |
