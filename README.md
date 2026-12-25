@@ -14,7 +14,7 @@ Transport is Streamable HTTP. The render farm server does not keep a session. Ev
 
 Answers about images and money also carry `money`: `mainBalance`, `bonusBalance`, `runningCost` (sessions running now, billed when they end), `available`, `spentToday` (since 00:00 UTC), `costPerHour`, `hoursLeft`, and `running` with the cost of each running image, its plan end and its scheduled shutdown, and `limit` (what the customer lets this app spend, and what is left today). A refusal carries `recovery`: `retryable`, `retryAfterSeconds`, `nextTool`, and `userAction` (what to tell the customer).
 
-Server version **1.7.0**. 42 tools, including 5 file transfer tools.
+Server version **1.7.0**. 45 tools, including 5 file transfer tools.
 
 An MCP render farm is a GPU render farm that AI agents drive. On this render farm an agent can boot 1, 2, 4, or 8 GPU servers, connect to the render farm machine, render in Blender, Cinema 4D (Redshift, Octane), or Houdini, and shut the render farm server down when the job is done. The render farm bills like a rental in the iRender app.
 
@@ -145,6 +145,9 @@ Repeating a call (`create_image`, `set_rental_plan`, `extend_rental_plan`): send
 | `get_user_info` | Read | The signed-in account: login, name, email, level, status, country, timezone, created date, balance, image count, running image count. |
 | `get_billing_history` | Read | Rental sessions and what each one cost. `imageId` 0 means every image. `limit` 1–100, default 20. |
 | `get_payment_history` | Read | Top-ups, newest first. |
+| `list_payment_methods` | Read | How this account can top up: each method with its minimum and maximum in USD and, for an `amount`, the bonus points. |
+| `create_payment_link` | Write | Makes a link to top up: `checkoutUrl`, `paymentId`, `points`, `bonusPoints`, `expiresAt`. Parameters: `amount` (USD), `method` from `list_payment_methods`. Making the link charges nothing: the customer opens it and pays. Needs the `buy` permission. |
+| `get_payment_status` | Read | Whether a top-up was paid: `WAITING`, `PAID_NOT_CREDITED`, `CREDITED` (the points are in the balance), or `FAILED`. `maxWaitSeconds` 0–42, default 0. |
 | `get_transaction_history` | Read | Every balance movement: top-up, rental charge, refund, bonus. |
 | `get_token_info` | Read | The token in use: owner, created, expiry, declared domains and IPs. |
 | `set_rental_plan` | Write | Rents an existing image by plan instead of by the hour. The balance is checked now. `planPrice` is charged and the window opens when the image is RUNNING. An active plan returns `PLAN_ALREADY_ACTIVE`; use `extend_rental_plan`. `chargedNow` tells if it was paid now, `billCode` is its bill. Takes an `idempotencyKey`. |
@@ -193,7 +196,8 @@ Confirm with the account owner before any render farm tool that spends money or 
 - `boot_image` starts paid use. Code 4 means the balance is too low. Code 6 means the package has no free machine.
 - `shutdown_image`, `restart_image`, `reset_image`, and a scheduled shutdown drop unsaved work on that machine.
 - A running rental plan cannot be shut down early (code 2003). When the plan ends, the machine shuts down, or keeps running hourly if `continueRunning` is set.
-- The server does not delete an image, change the payment method, or return Remote Desktop and SSH passwords.
+- `create_payment_link` only makes a link. The customer pays on the payment provider's page; an assistant must not open it, fill it in, or ask for card details.
+- The server does not delete an image, take a payment, or return Remote Desktop and SSH passwords.
 - `GET /health` is the only path that needs no token.
 
 ## Error codes
@@ -202,7 +206,7 @@ Confirm with the account owner before any render farm tool that spends money or 
 |---|---|---|
 | 1 | Success. `STILL_IN_PROGRESS` in `message` means the command is still running: call `wait_for_image`. | Read `data`. |
 | 2 | The image is not in the state this command needs. May include `PLAN_ALREADY_ACTIVE` or `NO_RENTAL_PLAN`. | Read `get_image`. Extend a running plan, or attach a plan if it is hourly. |
-| 4 | Balance too low. | Top up in the web app or the desktop app. |
+| 4 | Balance too low. | Top up with `create_payment_link`, the web app or the desktop app. |
 | 6 | The package has no free machine. | Try later, or change package while the image is OFF. |
 | 9 | Cannot boot yet. Message `CURRENT_STATE_x`. | Read `get_image`. The image may be starting or processing. |
 | 2001 | The account is at its image limit. | `create_extra_service` with type `image_limit`. |
@@ -220,19 +224,19 @@ Some refusals come back as text in `message`: `STILL_IN_PROGRESS`, `SSH_NOT_READ
 
 ## Files on Z: and Y:
 
-The file bytes do not pass through the MCP call. Each tool answers a `curl` command (or part urls) for a client that can run a shell, such as Claude Code. Do not paste the key or the urls into chat, git, or a log. A folder upload is one call per file, or a zip first. A file already at that path on Z: is replaced.
+The file bytes do not pass through the MCP call. Each tool answers a command or a short bash script for a client that can run a shell, such as Claude Code (on Windows: Git Bash). Do not paste the script, the key or the urls into chat, git, or a log. Zip a folder, or a big file that is not compressed yet, first; `extract` in the answer is the command that unpacks it on the image over SSH. A file already at that path on Z: is replaced.
 
 These five tools are live on the public server. They need a client that can run shell commands, such as Claude Code.
 
 | Tool | | What it does |
 |---|---|---|
-| `upload_to_z` | Write | How to put one local file on the account's Z: drive (input, mounted by every image). Parameters: `path` (relative to the Z: root, `/` between folders, folders are created), `sizeBytes`. `method` `sftp`: one POST, the file is on Z: at once. `method` `multipart`: PUT each part to its url, keep every `ETag`, then call `complete_z_upload`. The file reaches Z: a few minutes later. |
-| `get_z_upload_urls` | Read | More part urls of a multipart upload (the first call returns at most 100), or fresh urls after they expire (30 minutes). Parameters: `staging`, `path`, `uploadId` from `upload_to_z`, `fromPart` (1 is the first part), `count` 1–100 (default 100). |
-| `complete_z_upload` | Write | Finishes a multipart upload after every part is sent, then queues the copy onto Z:. Parameters: `staging`, `path`, `uploadId`, and `etags` (the `ETag` of each part, part 1 first). |
-| `download_from_y` | Read | How to fetch a file, or the files of a folder, from the account's Y: drive (output). Parameter: `path` relative to the Y: root, for example `renders/frame_0001.png` or `renders`. `method` `sftp`: run `command` for that file. `method` `presigned`: GET each url (urls last 6 hours; a folder answers at most 100 files). `method` `requested` with message `SYNC_REQUESTED`: the files are still only on the machine and a copy is in progress; call again in a few minutes. |
+| `upload_to_z` | Write | How to put one local file on the account's Z: drive (input, mounted by every image). Parameters: `path` (relative to the Z: root, `/` between folders, folders are created), `sizeBytes`. `method` `sftp`: one POST, the file is on Z: at once. `method` `multipart`: run `script`, then call `complete_z_upload`. The script sends 8 parts at a time and retries; run again after a stop, it sends only the missing parts (until `resumableUntil`, 48 hours). The file reaches Z: a few minutes later. |
+| `get_z_upload_urls` | Read | Part urls of a multipart upload, for a client that sends the parts itself instead of running the script. They expire after 30 minutes; call again for fresh ones. Parameters: `staging`, `path`, `uploadId` from `upload_to_z`, `fromPart` (1 is the first part), `count` 1–100 (default 100). |
+| `complete_z_upload` | Write | Finishes a multipart upload after every part is sent, then queues the copy onto Z:. Parameters: `staging`, `path`, `uploadId`. `UPLOAD_PARTS_MISSING`: run the script again first. |
+| `download_from_y` | Read | How to fetch a file, or the files of a folder, from the account's Y: drive (output). Parameter: `path` relative to the Y: root, for example `renders/frame_0001.png` or `renders`. Run `script`: it fetches several ranges at a time and retries; run again after a stop, it fetches only the rest. A folder answers at most 2000 files: with many files, zip them on the image first. `method` `requested` with message `SYNC_REQUESTED`: the files are still only on the machine and a copy is in progress; call again in a few minutes. |
 | `get_sync_jobs` | Read | The account's sync jobs, newest first: the copies between iRender's storage and Z: / Y: (the job `complete_z_upload` queued, or the one `download_from_y` requested). `state` `queued` / `running`: still copying; `done`: the file is on Z: or ready on Y:; `failed` / `canceled`: try again. Parameters: `jobId` (0 = the latest jobs), `limit` 1–50 (default 10). |
 
-Refusals for this group, in `message`: `BAD_PATH`, `BAD_SIZE`, `BAD_UPLOAD`, `BAD_ETAGS`, `FILE_TOO_LARGE`, `FILE_TRANSFER_DISABLED`, `FILE_TRANSFER_UNAVAILABLE`, `FILE_TRANSFER_FAILED`. `SYNC_REQUESTED` is a success (`errorCode` 1) that means the Y: copy is not ready yet.
+Refusals for this group, in `message`: `BAD_PATH`, `BAD_SIZE`, `BAD_UPLOAD`, `UPLOAD_PARTS_MISSING`, `UPLOAD_NOT_FOUND`, `FILE_TOO_LARGE`, `FILE_TRANSFER_DISABLED`, `FILE_TRANSFER_UNAVAILABLE`, `FILE_TRANSFER_FAILED`. `SYNC_REQUESTED` is a success (`errorCode` 1) that means the Y: copy is not ready yet.
 
 ## Links
 
