@@ -79,13 +79,13 @@ You choose it for each app and each key, and can change it later with **Edit** o
 | View only | See images, balance, packages and history. |
 | Operate | Also shut down, restart, reset, connect (Remote Desktop, SSH), move files, licenses, settings. |
 | Operate and spend | Also boot, create images, set and extend rental plans, change the package, request extra services. |
-| Custom | What you tick: boot, shut down and restart, create images and buy plans, connect, move files, licenses and settings. Also on which images: all, or only the ones you choose. |
+| Custom | What you tick: boot, shut down and restart, create images and buy plans, make top-up links, connect, move files, licenses and settings. Also on which images: all, or only the ones you choose. |
 
 - **Only these images** (Custom): the app cannot see details of your other images or use them, and an image it creates is added. Your balance and history stay visible to it, and Z: and Y: are shared by the whole account.
 - **SSH** lets an app run any command on the image, and read and change files on Z: and Y:.
-- **Limit per day**: an app that spends always has one, 50 credits unless you change it. It counts from 00:00 UTC: the rental plans the app buys and the pay-as-you-go images it boots. A call that would pass it is refused and nothing is charged. When running images reach it, they are shut down. A limit per session is optional.
+- **Limit per day**: 50 credits for an app that spends, unless you change it or untick **Limit spending** (then there is no limit). It counts from 00:00 UTC: the rental plans the app buys and the pay-as-you-go images it boots. A call that would pass it is refused and nothing is charged. When running images reach it, they are shut down. A limit per session is optional.
 - **Approval**: a rental plan longer than a day cannot be ended early, so it waits until you approve it in the web app, within 30 minutes. A plan you approved does not count toward the limit.
-- **Idle shutdown**: an image the app booted shuts down after 15 minutes (you can change it, or turn it off) with no GPU or CPU work, no file copying and nobody connected. Images on a rental plan are not shut down. This is still being rolled out to the images: until then, do not rely on it, and shut an image down when its job is done.
+- **Idle shutdown** (off unless you turn it on): an image the app booted shuts down after 15 minutes (you can change it) with no GPU or CPU work, no file copying and nobody connected. Images on a rental plan are not shut down. This is still being rolled out to the images: until then, do not rely on it, and shut an image down when its job is done.
 - **E-mails**: when an idle image shuts down, at 80% of a limit, at the limit, when a purchase waits for you, and when an image has been running long. Each can be turned off.
 
 Apps connected before these choices existed keep what they had, except that a rental plan longer than a day needs your approval. The API token on tab **REST API** has no limit: use a key instead.
@@ -146,7 +146,7 @@ Repeating a call (`create_image`, `set_rental_plan`, `extend_rental_plan`): send
 | `get_billing_history` | Read | Rental sessions and what each one cost. `imageId` 0 means every image. `limit` 1–100, default 20. |
 | `get_payment_history` | Read | Top-ups, newest first. |
 | `list_payment_methods` | Read | How this account can top up: each method with its minimum and maximum in USD and, for an `amount`, the bonus points. |
-| `create_payment_link` | Write | Makes a link to top up: `checkoutUrl`, `paymentId`, `points`, `bonusPoints`, `expiresAt`. Parameters: `amount` (USD), `method` from `list_payment_methods`. Making the link charges nothing: the customer opens it and pays. Needs the `buy` permission. |
+| `create_payment_link` | Write | Makes a link to top up: `checkoutUrl`, `paymentId`, `points`, `bonusPoints`, `expiresAt`. Parameters: `amount` (USD), `method` from `list_payment_methods`. Making the link charges nothing: the customer opens it and pays. Needs the `topup` permission. |
 | `get_payment_status` | Read | Whether a top-up was paid: `WAITING`, `PAID_NOT_CREDITED`, `CREDITED` (the points are in the balance), or `FAILED`. `maxWaitSeconds` 0–42, default 0. |
 | `get_transaction_history` | Read | Every balance movement: top-up, rental charge, refund, bonus. |
 | `get_token_info` | Read | The token in use: owner, created, expiry, declared domains and IPs. |
@@ -157,7 +157,7 @@ Repeating a call (`create_image`, `set_rental_plan`, `extend_rental_plan`): send
 
 | Tool | | What it does |
 |---|---|---|
-| `get_app_permission` | Read | The permissions (`view`, `boot`, `stop`, `buy`, `connect`, `files`, `manage`), the only images it may use (null = all), the limits, what is left today, and whether idle images shut down. `changeAt` is the page where the customer changes them. |
+| `get_app_permission` | Read | The permissions (`view`, `boot`, `stop`, `buy`, `topup`, `connect`, `files`, `manage`), the only images it may use (null = all), the limits, what is left today, and whether idle images shut down. `changeAt` is the page where the customer changes them. |
 | `lower_spending_limit` | Write | Lowers this app's own limit, for example to the budget of one job. It cannot raise it (`LIMIT_ONLY_LOWER`). |
 | `get_approval` | Read | An approval's status: `PENDING`, `APPROVED`, `DENIED`, `EXPIRED`, or `USED`. After `APPROVED`, repeat the purchase with exactly the same parameters. |
 | `set_auto_shutdown` | Write | For an image this app booted: minutes idle before it shuts down (5–240), and hours the app may stay silent about it (1–24, default 4). |
