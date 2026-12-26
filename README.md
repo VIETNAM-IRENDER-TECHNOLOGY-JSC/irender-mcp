@@ -14,7 +14,7 @@ Transport is Streamable HTTP. The render farm server does not keep a session. Ev
 
 Answers about images and money also carry `money`: `mainBalance`, `bonusBalance`, `runningCost` (sessions running now, billed when they end), `available`, `spentToday` (since 00:00 UTC), `costPerHour`, `hoursLeft`, and `running` with the cost of each running image, its plan end and its scheduled shutdown, and `limit` (what the customer lets this app spend, and what is left today). A refusal carries `recovery`: `retryable`, `retryAfterSeconds`, `nextTool`, and `userAction` (what to tell the customer).
 
-Server version **1.7.0**. 46 tools, including 5 file transfer tools.
+Server version **1.7.0**. 47 tools, including 5 file transfer tools.
 
 An MCP render farm is a GPU render farm that AI agents drive. On this render farm an agent can boot 1, 2, 4, or 8 GPU servers, connect to the render farm machine, render in Blender, Cinema 4D (Redshift, Octane), or Houdini, and shut the render farm server down when the job is done. The render farm bills like a rental in the iRender app.
 
@@ -106,7 +106,7 @@ These actions spend balance or send a request to iRender: `boot_image`, `create_
 
 Prices on the render farm are the rental prices shown in the iRender app for that package. See the [MCP render farm](https://irendering.net/mcp-render-farm/) page.
 
-6. To know what a call would cost, send `dryRun` true to `boot_image`, `create_image`, `set_rental_plan`, or `extend_rental_plan`. It checks permission, balance, limit, free machines and state, answers `DRY_RUN_OK` or the refusal the real call would get, and changes nothing.
+6. To know what a call would cost, send `dryRun` true to `boot_image`, `create_image`, `clone_image`, `set_rental_plan`, or `extend_rental_plan`. It checks permission, balance, limit, free machines and state, answers `DRY_RUN_OK` or the refusal the real call would get, and changes nothing.
 
 ## Render farm tools
 
@@ -118,6 +118,7 @@ Prices on the render farm are the rental prices shown in the iRender app for tha
 | `get_image` | Read | One image. Parameter: `imageId`. |
 | `wait_for_image` | Read | Waits until the image leaves STARTING, PROCESSING, RESTARTING, RESET, or CREATING. `maxWaitSeconds` is 5–42, default 40. Call again while `message` is `STILL_IN_PROGRESS`. |
 | `create_image` | Write | Creates an image on a package. Hourly by default: nothing is charged until boot. A `plan` (`hour`, `3hours`, `6hours`, `day`, `week`, `month`) plus `planUnits` buys a rental plan; the balance is checked now and `planPrice` is charged when the window opens on the first boot. The image is built in the background (`PROCESSING`). Wait until `bootReady` is true. Takes an `idempotencyKey`. |
+| `clone_image` | Write | Copies an OFF image into 1–5 new images (`copies`, default 1) with everything on its system disk, on the same package. Free until a copy boots; the rental plan is not copied. The copies are `CREATING` and the source is `PROCESSING` until it ends: call `wait_for_image` for each. Parameters: `imageId`, optional `name`, `copies`, `dryRun`. Takes an `idempotencyKey`. Needs the `buy` permission. |
 | `boot_image` | Write | Starts the rental and charges by the hour, or opens an attached rental plan. Answers within 45 seconds; `waitUntilDone` (default false) true waits until it is done. |
 | `shutdown_image` | Write | Shuts a running image down and ends the session. Check `canShutdown` first. A rental plan that is still running returns code 2003. |
 | `restart_image` | Write | Restarts the OS of a running image that still responds. |
@@ -133,7 +134,7 @@ Prices on the render farm are the rental prices shown in the iRender app for tha
 
 Plan length (`create_image`, `set_rental_plan`, `extend_rental_plan`): `planUnits` is 1–365 for `day`, 1, 3 or 6 for `month` (30 days each), and 1–60 for `hour`, `3hours`, `6hours` and `week`.
 
-Repeating a call (`create_image`, `set_rental_plan`, `extend_rental_plan`): send an `idempotencyKey`, one per purchase, and repeat the same key if the answer is lost. It runs once and returns the first result (`ALREADY_DONE`) for 24 hours. Without a key, the same call within 60 seconds is not run (code 2005).
+Repeating a call (`create_image`, `clone_image`, `set_rental_plan`, `extend_rental_plan`): send an `idempotencyKey`, one per purchase, and repeat the same key if the answer is lost. It runs once and returns the first result (`ALREADY_DONE`) for 24 hours. Without a key, the same call within 60 seconds is not run (code 2005).
 
 ### Packages, balance, account
 
