@@ -142,7 +142,7 @@ Repeating a call (`create_image`, `clone_image`, `set_rental_plan`, `extend_rent
 | Tool | | What it does |
 |---|---|---|
 | `list_packages` | Read | Packages this account may use: GPU count, hourly price, plan prices, `startsWithRentalPlan`, `minimumPlanHours`, `minimumSessionCharge`, rules. |
-| `get_server_availability` | Read | Free machines per package right now, split by Windows and Ubuntu. Zero free machines makes boot return code 6. |
+| `get_server_availability` | Read | Whether each package has a free machine right now: `status` `Available` or `Full`, and `statusUbuntu` when the package offers Ubuntu. No machine counts. A `Full` package makes boot return code 6. |
 | `get_balance` | Read | Main points, bonus points, and the total. |
 | `get_user_info` | Read | The signed-in account: login, name, email, level, status, country, timezone, created date, balance, image count, running image count. |
 | `get_billing_history` | Read | Rental sessions and what each one cost. `imageId` 0 means every image. `limit` 1–100, default 20. |
