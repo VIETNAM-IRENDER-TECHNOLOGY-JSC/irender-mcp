@@ -4,10 +4,8 @@
 
 [mcp_servers.irender]
 url = "https://mcp.irendering.net/mcp"
-# Boot takes 3–10 minutes depending on the image (template) size, and the tool
-# waits until the machine is up.
-# Codex's default tool timeout is 60 seconds.
-tool_timeout_sec = 600
+# Every call answers within 45 seconds, so Codex's default tool timeout (60 seconds)
+# is enough. A boot takes 3–10 minutes: Codex follows it with wait_for_image.
 
 # Sign in with the browser (OAuth) the first time:
 #   codex mcp login irender
