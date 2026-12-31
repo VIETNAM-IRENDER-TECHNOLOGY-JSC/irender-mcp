@@ -14,7 +14,7 @@ Transport is Streamable HTTP. The render farm server does not keep a session. Ev
 
 Answers about images and money also carry `money`: `mainBalance`, `bonusBalance`, `runningCost` (sessions running now, billed when they end), `available`, `spentToday` (since 00:00 UTC), `costPerHour`, `hoursLeft`, and `running` with the cost of each running image, its plan end and its scheduled shutdown, and `limit` (what the customer lets this app spend, and what is left today). A refusal carries `recovery`: `retryable`, `retryAfterSeconds`, `nextTool`, and `userAction` (what to tell the customer).
 
-Server version **1.7.2**. 59 tools, including 8 file tools.
+Server version **1.7.3**. 73 tools, including 14 file tools.
 
 An MCP render farm is a GPU render farm that AI agents drive. On this render farm an agent can boot 1, 2, 4, or 8 GPU servers, connect to the render farm machine, render in Blender, Cinema 4D (Redshift, Octane), or Houdini, and shut the render farm server down when the job is done. The render farm bills like a rental in the iRender app.
 
@@ -72,7 +72,7 @@ To disconnect an OAuth app: web app, **API & MCP**, tab **AI apps (MCP)**, **Con
 
 ### An app connected earlier
 
-The server cannot tell a connected app that its tools changed: the app keeps the tool list and the descriptions it read when it connected. If `run_command`, `get_storage` or `delete_files` is missing, or the app describes a tool differently from this page, refresh it:
+The server cannot tell a connected app that its tools changed: the app keeps the tool list and the descriptions it read when it connected. If `run_command`, `import_to_z` or `report_issue` is missing, or the app describes a tool differently from this page, refresh it:
 
 - **Claude Code**: `/mcp`, choose `irender`, reconnect. Or start a new session.
 - **claude.ai and Claude Desktop**: disconnect the iRender connector in the connector settings, connect it again, then start a new chat.
@@ -167,6 +167,7 @@ Repeating a call (`create_image`, `clone_image`, `set_rental_plan`, `extend_rent
 | `get_token_info` | Read | The token in use: owner, created, expiry, declared domains and IPs. |
 | `set_rental_plan` | Write | Rents an existing image by plan instead of by the hour. The balance is checked now. An image that is off boots right away; `planPrice` is charged and the window opens when it is RUNNING (`boot` `NOT_STARTED`: `bootRefusal` says why it did not start). An active plan returns `PLAN_ALREADY_ACTIVE`; use `extend_rental_plan`. `chargedNow` tells if it was paid now, `billCode` is its bill. Takes an `idempotencyKey`. |
 | `extend_rental_plan` | Write | Adds `planUnits` periods to an image that already has a plan (`fixedRental` true). Charged now. The window continues from the current end. An empty `plan` keeps the current period. `billCode` is its bill. Takes an `idempotencyKey`. |
+| `cancel_rental_plan` | Write | Cancels a plan that was set but not charged yet, while the image is off. A plan that was charged cannot be cancelled (code 2003). `PLAN_ABOUT_TO_START`: the image is starting. |
 
 ### What the app may do
 
@@ -176,6 +177,18 @@ Repeating a call (`create_image`, `clone_image`, `set_rental_plan`, `extend_rent
 | `lower_spending_limit` | Write | Lowers this app's own limit, for example to the budget of one job. It cannot raise it (`LIMIT_ONLY_LOWER`). |
 | `get_approval` | Read | An approval's status: `PENDING`, `APPROVED`, `DENIED`, `EXPIRED`, or `USED`. After `APPROVED`, repeat the purchase with exactly the same parameters. |
 | `set_auto_shutdown` | Write | For an image this app booted: minutes idle before it shuts down (5–240), and hours the app may stay silent about it (1–24, default 4). |
+
+### Problems and account
+
+| Tool | | What it does |
+|---|---|---|
+| `fix_black_screen` | Write | Restarts only the display of a RUNNING Windows image whose Remote Desktop is black or stays on "Please wait". Programs and renders go on. Parameter: `imageId`. |
+| `report_issue` | Write | Reports a problem with an image to iRender's technicians. Parameters: `imageId`, `problem` (`cannot_connect`, `black_screen`, `z_drive_missing`, `z_drive_empty`, `other`), `note` (up to 1000 characters; needed for `other`). One open report per image (`ISSUE_ALREADY_REPORTED`). |
+| `list_issue_reports` | Read | The reported issues, newest first: status `PENDING`, `IN_PROGRESS` or `RESOLVED`, and `staffNote`, the technicians' answer. Parameters: `imageId` (0 = all), `limit` 1–100. |
+| `list_notifications` | Read | The account's iRender notifications, newest first. Reading them here does not mark them as read. Parameters: `unreadOnly`, `limit` 1–100. |
+| `get_activity_log` | Read | What was done on the account, newest first: sign-ins, boots, shutdowns, plans, new images, settings, top-ups. Parameters: `imageId` (0 = all), `limit` 1–100. |
+| `get_invoice_details` | Read | Name, tax code, address and phone on the invoices: the account's own, and those on the latest paid top-ups (`pastInvoices`). Needs the settings permission. |
+| `update_invoice_details` | Write | Changes them: the account's own, used by new top-ups, or only the past `invoices` you name (up to 50). An empty field keeps its value; `clear` empties the fields it names. Confirm the new details with the account owner first. |
 
 ### Connect to the machine
 
@@ -202,7 +215,7 @@ For a running image with SSH ready (Windows and Ubuntu), and only with the `run`
 
 | Tool | | What it does |
 |---|---|---|
-| `run_command` | Write | Runs a command: PowerShell on Windows, bash on Ubuntu (Z: and Y: are `/mnt/z` and `/mnt/y` there). Parameters: `command` (up to 8000 characters), `workingDirectory`, `waitSeconds` (0–25, default 20). Answers `commandId`, `state`, `exitCode` and the last 12,000 bytes of `output`. The start of the command is kept in the app's log: put no password in it. |
+| `run_command` | Write | Runs a command: PowerShell on Windows, bash on Ubuntu (Z: and Y: are `/mnt/z` and `/mnt/y` there). Parameters: `command` (up to 8000 characters), `workingDirectory`, `waitSeconds` (0–25, default 20). Answers `commandId`, `state`, `exitCode` and the last 12,000 bytes of `output`. A command that names a drive (`Y:/renders`), or runs a script or scene file, waits up to 30 seconds for the drives, which appear some seconds after the connection. The start of the command is kept in the app's log: put no password in it. |
 | `get_command_status` | Read | A command's `state` (`running`, `done`, `stopped`, `lost`), exit code and output so far. Parameters: `commandId`, `waitSeconds`. |
 | `stop_command` | Write | Ends a command or render with everything it started. The image stays on. |
 | `check_scene` | Read | Opens a Blender scene without rendering: Blender version, frame range, engine, resolution, samples, GPUs, `missingFiles`, `problems`. Parameters: `scene` (full path, for example `Z:/projects/shot.blend`), `blenderPath`. |
@@ -212,6 +225,12 @@ For a running image with SSH ready (Windows and Ubuntu), and only with the `run`
 | `get_render` | Read | Frames done and failed (with the reason), average seconds per frame, seconds left, the last file. |
 | `retry_frames` | Write | Renders again the frames that failed, are missing or were cut off, or the `frames` you name. |
 
+A command that has ended (`done`) is a `SUCCESS` only with `exitCode` 0. Otherwise it is a refusal (code 2):
+
+- `COMMAND_FAILED`: something in the command failed; read `output`. What ran before it stays done. On Windows, a PowerShell error that was printed counts as `exitCode` 1 even when the script went on. On Ubuntu only the last command counts: start with `set -e` to stop at the first error. Some programs end with another code when all is well (robocopy: below 8).
+- `DRIVES_NOT_READY`: the drives did not appear and nothing ran. Call `map_drives` (Windows), wait 15 seconds, run it again.
+- `FRAMES_FAILED`: some frames failed; `failedFrames` says why. Fix the cause, then `retry_frames`.
+
 The scene tools are for Blender. For other software, run its command line with `run_command`.
 
 ### Extra requests
@@ -219,7 +238,7 @@ The scene tools are for Blender. For other software, run its command line with `
 | Tool | | What it does |
 |---|---|---|
 | `list_extra_services` | Read | Extra-service requests, newest first: type, status (`Pending`, `InProgress`, `Approved`, `Rejected`), image, value, note. |
-| `create_extra_service` | Write | Opens a request and leaves it `Pending`. `type` is `image_limit`, `storage_limit`, `open_port`, `hardware_change`, or `license`. `imageId` is required except for the two limit types. A machine fault is reported in the app, not with this tool. `note` is at most 1000 characters. |
+| `create_extra_service` | Write | Opens a request and leaves it `Pending`. `type` is `image_limit`, `storage_limit`, `open_port`, `hardware_change`, or `license`. `imageId` is required except for the two limit types. For a machine fault use `report_issue`. `note` is at most 1000 characters. |
 
 ## Render farm safety
 
@@ -232,6 +251,7 @@ Confirm with the account owner before any render farm tool that spends money or 
 - `set_rental_plan`, and `create_image` with a plan, start the image and spend the plan price in one call: `chargedNow` false only means that the image is not running yet. Confirm the price before the call; `dryRun` shows it.
 - `create_payment_link` only makes a link. The customer pays on the payment provider's page; an assistant must not open it, fill it in, or ask for card details.
 - `run_command` can change anything on the machine, and `delete_files` cannot be undone: confirm each with the account owner.
+- `update_invoice_details` changes tax information, and `copy_z_to_y` / `copy_image_to_y` with `overwrite` replace files for good: confirm both first.
 - The server does not delete an image, take a payment, or return Remote Desktop and SSH passwords.
 - `GET /health` is the only path that needs no token.
 
@@ -240,7 +260,7 @@ Confirm with the account owner before any render farm tool that spends money or 
 | Code | Meaning | What to do |
 |---|---|---|
 | 1 | Success. `STILL_IN_PROGRESS` in `message` means the command is still running: call `wait_for_image`. | Read `data`. |
-| 2 | The image is not in the state this command needs. May include `PLAN_ALREADY_ACTIVE` or `NO_RENTAL_PLAN`. | Read `get_image`. Extend a running plan, or attach a plan if it is hourly. |
+| 2 | The image is not in the state this command needs, or a command or render failed. May include `PLAN_ALREADY_ACTIVE`, `NO_RENTAL_PLAN` or `COMMAND_FAILED`. | Read `get_image`. Extend a running plan, or attach a plan if it is hourly. |
 | 4 | Balance too low. | Top up with `create_payment_link`, the web app or the desktop app. |
 | 6 | The package has no free machine. | Try later, or change package while the image is OFF. |
 | 9 | Cannot boot yet. Message `CURRENT_STATE_x`. | Read `get_image`. The image may be starting or processing. |
@@ -261,7 +281,7 @@ Some refusals come back as text in `message`: `STILL_IN_PROGRESS`, `SSH_NOT_READ
 
 The file bytes do not pass through the MCP call. Each tool answers a command or a short bash script for a client that can run a shell, such as Claude Code (on Windows: Git Bash). Do not paste the script, the key or the urls into chat, git, or a log. Zip a folder, or a big file that is not compressed yet, first; `extract` in the answer is the command that unpacks it on the image over SSH. A file already at that path on Z: is replaced.
 
-The upload and download tools need a client that can run shell commands, such as Claude Code.
+The upload and download tools need a client that can run shell commands, such as Claude Code. `import_to_z` and the copies to Y: do not: iRender's servers do the work and no image has to run.
 
 | Tool | | What it does |
 |---|---|---|
@@ -273,8 +293,14 @@ The upload and download tools need a client that can run shell commands, such as
 | `download_from_y` | Read | How to fetch a file, or the files of a folder, from the account's Y: drive (output). Parameter: `path` relative to the Y: root, for example `renders/frame_0001.png` or `renders`. Run `script`: it fetches several ranges at a time and retries; run again after a stop, it fetches only the rest. A folder answers at most 2000 files: with many files, zip them on the image first. `method` `requested` with message `SYNC_REQUESTED`: the files are still only on the machine and a copy is in progress; call again in a few minutes. |
 | `delete_files` | Write | Deletes one file or folder of Z: or Y:, for good. `dryRun` is true by default: it only answers what would go (`fileCount`, `folderCount`, `bytes`). Call it with `dryRun` false after the customer agrees. Parameters: `drive`, `path` (never the root), `dryRun`. Needs the `delete` permission. |
 | `get_sync_jobs` | Read | The account's sync jobs, newest first: the copies between iRender's storage and Z: / Y: (the job `complete_z_upload` queued, or the one `download_from_y` requested). `state` `queued` / `running`: still copying; `done`: the file is on Z: or ready on Y:; `failed` / `canceled`: try again. Parameters: `jobId` (0 = the latest jobs), `limit` 1–50 (default 10). |
+| `import_to_z` | Write | Downloads a share link straight into Z:: Google Drive, Dropbox, OneDrive, pCloud, or a direct http(s) link. The link must open for anyone who has it. A file already there is kept. Parameters: `url`, `folder`. Answers a sync job (`get_sync_jobs`). |
+| `copy_z_to_y` | Write | Copies a file or folder of Z: to Y:. Parameters: `path`, `folder`, `overwrite` (default false), `idempotencyKey`. |
+| `list_image_files` | Read | The files on the C: drive of a Windows image that is OFF, without booting it. Parameters: `imageId`, `path`, `offset`, `limit` 1–500. `STILL_IN_PROGRESS`: the disk is being opened, call again. |
+| `copy_image_to_y` | Write | Copies a file or folder from the C: drive of a Windows image that is OFF to Y:, free of charge. Do not boot the image until it is done. Parameters: `imageId`, `path`, `folder`, `overwrite`, `idempotencyKey`. |
+| `get_copy_jobs` | Read | The copies to Y:, newest first: state, bytes and files copied, error. Parameters: `jobId` (0 = the latest), `limit` 1–50. |
+| `cancel_copy` | Write | Stops a copy to Y:. What is already copied stays. Parameter: `jobId`. |
 
-Refusals for this group, in `message`: `BAD_PATH`, `BAD_SIZE`, `BAD_UPLOAD`, `UPLOAD_PARTS_MISSING`, `UPLOAD_NOT_FOUND`, `FILE_TOO_LARGE`, `FILE_TRANSFER_DISABLED`, `FILE_TRANSFER_UNAVAILABLE`, `FILE_TRANSFER_FAILED`. `SYNC_REQUESTED` is a success (`errorCode` 1) that means the Y: copy is not ready yet.
+Refusals for this group, in `message`: `BAD_PATH`, `BAD_SIZE`, `BAD_UPLOAD`, `UPLOAD_PARTS_MISSING`, `UPLOAD_NOT_FOUND`, `FILE_TOO_LARGE`, `FILE_TRANSFER_DISABLED`, `FILE_TRANSFER_UNAVAILABLE`, `FILE_TRANSFER_FAILED`, `IMPORT_LINK_REFUSED` (`data.reason` says why), `ALREADY_ON_Y` (ask before `overwrite` true). `SYNC_REQUESTED` is a success (`errorCode` 1) that means the Y: copy is not ready yet.
 
 ## Links
 
