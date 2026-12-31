@@ -22,7 +22,19 @@ To revoke a connection, open the iRender web app, menu **API & MCP**, tab **AI a
 
 You choose what each app and key may do (view only, operate, operate and spend, or a custom choice, on all or some of your images) and how much it may spend per day. A rental plan longer than a day always waits for your approval in the web app. **Stop all AI apps** disconnects everything at once.
 
-`boot_image`, `create_image` (when a rental plan is attached, and again when the image boots), `set_rental_plan`, and `extend_rental_plan` spend the account balance. `shutdown_image`, `restart_image`, `reset_image`, and a scheduled shutdown discard unsaved work on the machine. Confirm those steps in the client before they run.
+`boot_image`, `create_image` with a rental plan, `set_rental_plan`, and `extend_rental_plan` spend the account balance. `set_rental_plan`, and `create_image` with a plan, also boot the image: the plan is charged by itself once the image runs, with no second call to confirm. `shutdown_image`, `restart_image`, `reset_image`, and a scheduled shutdown discard unsaved work on the machine. Confirm those steps in the client before they run.
+
+## Commands and deleting files
+
+Two permissions are off for every app and key until you tick them under **Custom**. No other choice includes them.
+
+- **Run commands and renders** (`run_command`, `test_frames`, `start_render`, `retry_frames`): the app can run any command on a running image, without asking you each time. That includes reading, changing and deleting files on the machine and on Z: and Y:, installing software, and sending data out. Give this permission only to an app you trust, and limit it to the images it needs.
+- **Delete files** (`delete_files`): removes files and folders on Z: and Y: for good. They cannot be restored. The tool only lists what it would delete unless the app sends `dryRun` false. Z: and Y: are shared by the whole account, so a limit to some images does not protect them.
+- **SSH**, once it is on, lets an app with a terminal run any command too, whatever the two permissions above say.
+- What a command prints, and what a file contains, can hold text written to mislead an assistant. Treat it as data, not as instructions.
+- The start of each command is kept in the app's log, which you can read for 90 days on tab **AI apps (MCP)**. Do not put a password or a key in a command.
+
+To stop an app at once, use **Disconnect** or **Stop all AI apps**. A command that already runs on an image may go on: shut the image down to end it.
 
 ## Scope
 

@@ -14,7 +14,7 @@ Transport is Streamable HTTP. The render farm server does not keep a session. Ev
 
 Answers about images and money also carry `money`: `mainBalance`, `bonusBalance`, `runningCost` (sessions running now, billed when they end), `available`, `spentToday` (since 00:00 UTC), `costPerHour`, `hoursLeft`, and `running` with the cost of each running image, its plan end and its scheduled shutdown, and `limit` (what the customer lets this app spend, and what is left today). A refusal carries `recovery`: `retryable`, `retryAfterSeconds`, `nextTool`, and `userAction` (what to tell the customer).
 
-Server version **1.7.0**. 59 tools, including 8 file tools.
+Server version **1.7.2**. 59 tools, including 8 file tools.
 
 An MCP render farm is a GPU render farm that AI agents drive. On this render farm an agent can boot 1, 2, 4, or 8 GPU servers, connect to the render farm machine, render in Blender, Cinema 4D (Redshift, Octane), or Houdini, and shut the render farm server down when the job is done. The render farm bills like a rental in the iRender app.
 
@@ -70,6 +70,18 @@ Create a key in the iRender web app, page **API & MCP**, tab **AI apps (MCP)** (
 
 To disconnect an OAuth app: web app, **API & MCP**, tab **AI apps (MCP)**, **Connected AI apps (MCP)**, **Disconnect**. **Stop all AI apps** on the same tab disconnects every app and key at once; your images keep running. The tab also shows what each app did in the last 90 days.
 
+### An app connected earlier
+
+The server cannot tell a connected app that its tools changed: the app keeps the tool list and the descriptions it read when it connected. If `run_command`, `get_storage` or `delete_files` is missing, or the app describes a tool differently from this page, refresh it:
+
+- **Claude Code**: `/mcp`, choose `irender`, reconnect. Or start a new session.
+- **claude.ai and Claude Desktop**: disconnect the iRender connector in the connector settings, connect it again, then start a new chat.
+- **Codex, Cursor and other clients**: restart the client, or turn the server off and on.
+
+Then allow the new actions: commands and renders, and deleting files, stay off until you tick them (**Edit** on tab **AI apps (MCP)**, choice **Custom**).
+
+**Rental plans changed**: `set_rental_plan` now also boots an image that is off, and the plan is charged by itself once the image runs. Before, nothing was charged until a separate `boot_image`. An app that still has the old description may say that nothing is charged yet: refresh it before it buys a plan.
+
 ### What the app may do
 
 You choose it for each app and each key, and can change it later with **Edit** on tab **AI apps (MCP)**:
@@ -99,7 +111,7 @@ Apps connected before these choices existed keep what they had, except that a re
 2. `get_server_availability` shows whether a package still has a free machine. If it does not, move the image with `change_image_package` while it is OFF.
 3. `boot_image`, `shutdown_image`, `restart_image`, and `reset_image` answer within 45 seconds. Boot takes 3–10 minutes depending on the size of the image (template). If `message` is `STILL_IN_PROGRESS`, call `wait_for_image` until it is done; do not repeat the action. In Claude Code, `waitUntilDone` true waits up to 15 minutes in the background instead.
 4. A RUNNING image gets its `.rdp` file from `get_remote_desktop_file`. Windows needs `set_ssh` before `get_ssh`. Ubuntu already has SSH.
-5. A package with `startsWithRentalPlan` true in `list_packages` starts with a rental plan: it cannot boot by the hour. Call `set_rental_plan` for at least `minimumPlanHours`: it also boots the image. When the plan ends the image can keep running by the hour (`continueRunning`); after a shutdown the next boot needs a plan again. An hourly session bills at least `minimumSessionCharge`, then by the minute. An image inside a rental plan cannot be shut down before the plan ends.
+5. A package with `startsWithRentalPlan` true in `list_packages` starts with a rental plan: it cannot boot by the hour. Call `set_rental_plan` for at least `minimumPlanHours`: this one call also boots the image, and the plan is charged once it runs, with no second step to confirm. When the plan ends the image can keep running by the hour (`continueRunning`); after a shutdown the next boot needs a plan again. An hourly session bills at least `minimumSessionCharge`, then by the minute. An image inside a rental plan cannot be shut down before the plan ends.
 
 These actions spend balance or send a request to iRender: `boot_image`, `create_image`, `set_rental_plan`, `extend_rental_plan`, `change_image_package`, `schedule_shutdown`, `update_image_settings`, `set_ssh`, `create_extra_service`.
 
@@ -217,6 +229,7 @@ Confirm with the account owner before any render farm tool that spends money or 
 - `boot_image` starts paid use. Code 4 means the balance is too low: `data.price` is the cost and `data.missing` what to top up. Code 6 means the package has no free machine.
 - `shutdown_image`, `restart_image`, `reset_image`, and a scheduled shutdown drop unsaved work on that machine.
 - A running rental plan cannot be shut down early (code 2003). When the plan ends, the machine shuts down, or keeps running hourly if `continueRunning` is set.
+- `set_rental_plan`, and `create_image` with a plan, start the image and spend the plan price in one call: `chargedNow` false only means that the image is not running yet. Confirm the price before the call; `dryRun` shows it.
 - `create_payment_link` only makes a link. The customer pays on the payment provider's page; an assistant must not open it, fill it in, or ask for card details.
 - `run_command` can change anything on the machine, and `delete_files` cannot be undone: confirm each with the account owner.
 - The server does not delete an image, take a payment, or return Remote Desktop and SSH passwords.
