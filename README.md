@@ -14,7 +14,7 @@ Transport is Streamable HTTP. The render farm server does not keep a session. Ev
 
 Answers about images and money also carry `money`: `mainBalance`, `bonusBalance`, `runningCost` (sessions running now, billed when they end), `available`, `spentToday` (since 00:00 UTC), `costPerHour`, `hoursLeft`, and `running` with the cost of each running image, its plan end and its scheduled shutdown, and `limit` (what the customer lets this app spend, and what is left today). A refusal carries `recovery`: `retryable`, `retryAfterSeconds`, `nextTool`, and `userAction` (what to tell the customer).
 
-Server version **1.7.3**. 73 tools, including 14 file tools.
+Server version **1.7.3**. 86 tools, including 27 file tools.
 
 An MCP render farm is a GPU render farm that AI agents drive. On this render farm an agent can boot 1, 2, 4, or 8 GPU servers, connect to the render farm machine, render in Blender, Cinema 4D (Redshift, Octane), or Houdini, and shut the render farm server down when the job is done. The render farm bills like a rental in the iRender app.
 
@@ -72,7 +72,7 @@ To disconnect an OAuth app: web app, **API & MCP**, tab **AI apps (MCP)**, **Con
 
 ### An app connected earlier
 
-The server cannot tell a connected app that its tools changed: the app keeps the tool list and the descriptions it read when it connected. If `run_command`, `import_to_z` or `report_issue` is missing, or the app describes a tool differently from this page, refresh it:
+The server cannot tell a connected app that its tools changed: the app keeps the tool list and the descriptions it read when it connected. If `run_command`, `wait_for_transfer`, `import_into_z`, `import_to_z` or `report_issue` is missing, or the app describes a tool differently from this page, refresh it:
 
 - **Claude Code**: `/mcp`, choose `irender`, reconnect. Or start a new session.
 - **claude.ai and Claude Desktop**: disconnect the iRender connector in the connector settings, connect it again, then start a new chat.
@@ -120,6 +120,7 @@ These actions spend balance or send a request to iRender: `boot_image`, `create_
 Prices on the render farm are the rental prices shown in the iRender app for that package. See the [MCP render farm](https://irendering.net/mcp-render-farm/) page.
 
 6. To know what a call would cost, send `dryRun` true to `boot_image`, `create_image`, `clone_image`, `set_rental_plan`, or `extend_rental_plan`. It checks permission, balance, limit, free machines and state, answers `DRY_RUN_OK` or the refusal the real call would get, and changes nothing.
+7. Files: pass `localPath` to `upload_to_z` and `localFolder` to `download_from_y`. Run the command the tool returns for this computer, then call `wait_for_transfer` until the transfer is `ready` or `failed`. A share link already in the cloud goes to Z: with `import_into_z` (or `import_to_z`); then `wait_for_import` or `get_sync_jobs`.
 
 ## Render farm tools
 
@@ -145,7 +146,7 @@ Prices on the render farm are the rental prices shown in the iRender app for tha
 
 `create_image` parameters: `name` (1–100), `packageId` (id or exact name; the package must allow create), `operatingSystem` `windows` (default) or `ubuntu`, empty `plan` for hourly, `planUnits` (see Plan length), `continueRunning` true to keep billing hourly after the plan, `preInstalledId` from `list_preinstalled` (0 = the package default, no pre-installed software).
 
-Plan length (`create_image`, `set_rental_plan`, `extend_rental_plan`): `planUnits` is 1–365 for `day`, 1, 3 or 6 for `month` (30 days each), and 1–60 for `hour`, `3hours`, `6hours` and `week`.
+Plan length (`create_image`, `set_rental_plan`, `extend_rental_plan`): `planUnits` is 1–365 for `day` (from 7 days it costs the daily rate of the longest term they fill that the package sells), 1, 3 or 6 for `month` (30 days each; 3 and 6 at `priceMonth3` / `priceMonth6` when the package has them), and 1–60 for `hour`, `3hours`, `6hours` and `week`.
 
 Repeating a call (`create_image`, `clone_image`, `set_rental_plan`, `extend_rental_plan`): send an `idempotencyKey`, one per purchase, and repeat the same key if the answer is lost. It runs once and returns the first result (`ALREADY_DONE`) for 24 hours. Without a key, the same call within 60 seconds is not run (code 2005).
 
@@ -215,15 +216,15 @@ For a running image with SSH ready (Windows and Ubuntu), and only with the `run`
 
 | Tool | | What it does |
 |---|---|---|
-| `run_command` | Write | Runs a command: PowerShell on Windows, bash on Ubuntu (Z: and Y: are `/mnt/z` and `/mnt/y` there). Parameters: `command` (up to 8000 characters), `workingDirectory`, `waitSeconds` (0–25, default 20). Answers `commandId`, `state`, `exitCode` and the last 12,000 bytes of `output`. A command that names a drive (`Y:/renders`), or runs a script or scene file, waits up to 30 seconds for the drives, which appear some seconds after the connection. The start of the command is kept in the app's log: put no password in it. |
-| `get_command_status` | Read | A command's `state` (`running`, `done`, `stopped`, `lost`), exit code and output so far. Parameters: `commandId`, `waitSeconds`. |
-| `stop_command` | Write | Ends a command or render with everything it started. The image stays on. |
-| `check_scene` | Read | Opens a Blender scene without rendering: Blender version, frame range, engine, resolution, samples, GPUs, `missingFiles`, `problems`. Parameters: `scene` (full path, for example `Z:/projects/shot.blend`), `blenderPath`. |
-| `test_frames` | Write | Renders the first, middle and last frame, or up to 10 `frames`, and times them. |
-| `estimate_job` | Read | Hours and credits of the whole render from the measured frames: expected, lowest, highest. An estimate, not a quote. Parameters: `testId`, `frames`. |
-| `start_render` | Write | Renders a Blender scene frame by frame in the background as image files. Frames that are already in the folder are skipped unless `overwrite` is true. Parameters: `scene`, `frames` (`1-250`, `1-250x2`, `3,7,10-12`), `outputFolder` (default `Y:/renders/{scene}`), `overwrite`, `blenderPath`. |
-| `get_render` | Read | Frames done and failed (with the reason), average seconds per frame, seconds left, the last file. |
-| `retry_frames` | Write | Renders again the frames that failed, are missing or were cut off, or the `frames` you name. |
+| `run_command` | Write | Runs a command: PowerShell on Windows, bash on Ubuntu (Z: and Y: are `/mnt/z` and `/mnt/y` there). Parameters: `imageId`, `command` (up to 8000 characters), `workingDirectory`, `waitSeconds` (0–25, default 20). Answers `commandId`, `state`, `exitCode` and the last 12,000 bytes of `output`. A command that names a drive (`Y:/renders`), or runs a script or scene file, waits up to 30 seconds for the drives, which appear some seconds after the connection. The start of the command is kept in the app's log: put no password in it. |
+| `get_command_status` | Read | A command's `state` (`running`, `done`, `stopped`, `lost`), exit code and output so far. Parameters: `imageId`, `commandId`, `waitSeconds`. |
+| `stop_command` | Write | Ends a command or render with everything it started. The image stays on. Parameters: `imageId`, `commandId`. |
+| `check_scene` | Read | Opens a Blender scene without rendering: Blender version, frame range, engine, resolution, samples, GPUs, `missingFiles`, `problems`. Parameters: `imageId`, `scene` (full path, for example `Z:/projects/shot.blend`), `blenderPath`. |
+| `test_frames` | Write | Renders the first, middle and last frame, or up to 10 `frames`, and times them. Parameters: `imageId`, `scene`, `frames`, `outputFolder`, `blenderPath`. |
+| `estimate_job` | Read | Hours and credits of the whole render from the measured frames: expected, lowest, highest. An estimate, not a quote. Parameters: `imageId`, `testId`, `frames`. |
+| `start_render` | Write | Renders a Blender scene frame by frame in the background as image files. Frames that are already in the folder are skipped unless `overwrite` is true. Parameters: `imageId`, `scene`, `frames` (`1-250`, `1-250x2`, `3,7,10-12`), `outputFolder` (default `Y:/renders/{scene}`), `overwrite`, `blenderPath`. |
+| `get_render` | Read | Frames done and failed (with the reason), average seconds per frame, seconds left, the last file. Parameters: `imageId`, `renderId`. |
+| `retry_frames` | Write | Renders again the frames that failed, are missing or were cut off, or the `frames` you name. Parameters: `imageId`, `renderId`, `frames`. |
 
 A command that has ended (`done`) is a `SUCCESS` only with `exitCode` 0. Otherwise it is a refusal (code 2):
 
@@ -252,6 +253,7 @@ Confirm with the account owner before any render farm tool that spends money or 
 - `create_payment_link` only makes a link. The customer pays on the payment provider's page; an assistant must not open it, fill it in, or ask for card details.
 - `run_command` can change anything on the machine, and `delete_files` cannot be undone: confirm each with the account owner.
 - `update_invoice_details` changes tax information, and `copy_z_to_y` / `copy_image_to_y` with `overwrite` replace files for good: confirm both first.
+- Upload and download commands, SFTP keys, ticket urls and bucket keys stay out of the chat. `import_bucket_into_z` takes the customer's keys: ask for them and never repeat them.
 - The server does not delete an image, take a payment, or return Remote Desktop and SSH passwords.
 - `GET /health` is the only path that needs no token.
 
@@ -275,32 +277,54 @@ Confirm with the account owner before any render farm tool that spends money or 
 | 62004 | Another action on this image is still running. | Wait, then `get_image` or `wait_for_image`. |
 | 62001 / 62002 | Token invalid or expired. | Sign in to the `irender` server again. |
 
-Some refusals come back as text in `message`: `STILL_IN_PROGRESS`, `SSH_NOT_READY`, `WINDOWS_ONLY`, `NOT_RUNNING`, `BAD_IMAGE_ID`, `BAD_SWITCH`, `BAD_DRIVE_LETTER`, `LICENSE_CLI_MISSING`, `PLAN_ALREADY_ACTIVE`, `NO_RENTAL_PLAN`, `RENTAL_PLAN_REQUIRED`, `RENTAL_PLAN_RUNNING_CONTACT_SUPPORT`, `RENTAL_PLAN_TOO_SHORT`, `ALREADY_DONE`, `REQUEST_IN_PROGRESS`, `REQUEST_OUTCOME_UNKNOWN` (do not repeat; check the plan's end and the transaction history), `EXTRA_SERVICE_NOT_OFFERED`.
+Some refusals come back as text in `message`: `STILL_IN_PROGRESS`, `SSH_NOT_READY`, `WINDOWS_ONLY`, `NOT_RUNNING`, `BAD_IMAGE_ID`, `BAD_SWITCH`, `BAD_DRIVE_LETTER`, `LICENSE_CLI_MISSING`, `PLAN_ALREADY_ACTIVE`, `NO_RENTAL_PLAN`, `RENTAL_PLAN_REQUIRED`, `RENTAL_PLAN_RUNNING_CONTACT_SUPPORT`, `RENTAL_PLAN_TOO_SHORT`, `ALREADY_DONE`, `REQUEST_IN_PROGRESS`, `REQUEST_OUTCOME_UNKNOWN` (do not repeat; check the plan's end and the transaction history), `EXTRA_SERVICE_NOT_OFFERED`, `TRANSFER_NOT_FOUND`, `COMMAND_NOT_RUN`, `HASH_MISMATCH`, `CANCELED`, `EMPTY_FOLDER`, `NOT_FOUND`, `NOT_A_FILE`, `IMPORT_DISABLED`, `IMPORT_REFUSED`, `IMPORT_BUSY`, `IMPORT_NOT_FOUND`, `IMPORT_BUCKET_INVALID`.
 
 ## Files on Z: and Y:
 
-The file bytes do not pass through the MCP call. Each tool answers a command or a short bash script for a client that can run a shell, such as Claude Code (on Windows: Git Bash). Do not paste the script, the key or the urls into chat, git, or a log. Zip a folder, or a big file that is not compressed yet, first; `extract` in the answer is the command that unpacks it on the image over SSH. A file already at that path on Z: is replaced.
+The file bytes do not pass through the MCP call. Upload and download need a client that can run a shell, such as Claude Code. On Windows run `commandWindows` in PowerShell; on macOS and Linux run `commandUnix` in bash. Do not paste the command, the script, the key or the urls into chat, git, or a log. A file already at that path on Z: is replaced.
 
-The upload and download tools need a client that can run shell commands, such as Claude Code. `import_to_z` and the copies to Y: do not: iRender's servers do the work and no image has to run.
+Pass `localPath` on `upload_to_z` and `localFolder` on `download_from_y`. The tool answers one `transferId` and one command for this computer; then call `wait_for_transfer` until the transfer is `ready` or `failed`.
+
+Domestic accounts upload and download only over SFTP, any size, files and folders. International accounts use object storage. A domestic download reads live Y: over SFTP and does not wait for `SYNC_OUTPUT_TO_S3`.
+
+Windows needs PowerShell and `curl.exe`. A domestic transfer of a file larger than about 90 MB also needs OpenSSH (`ssh-keygen` and `sftp`). A session lasts 48 hours. If an upload command is not run for 30 minutes, the session fails with `COMMAND_NOT_RUN`.
+
+`import_into_z`, `import_to_z`, `import_bucket_into_z` and the copies to Y: do not need a shell: iRender's servers do the work and no image has to run.
+
+1. `upload_to_z` with `path` and `localPath` (a file or a folder; empty `path` or `/` is the Z: root when `localPath` is a folder). The answer is `transferId`, `commandWindows`, `commandUnix` and `statusTool` `wait_for_transfer`. Run the command for this computer in the background, without editing it, then `wait_for_transfer` until `ready` or `failed`. `SUCCESS` only then. If the command stops, run the same command again: only the missing parts are sent. `HASH_MISMATCH`: call `upload_to_z` again with the same Z: path. `cancel_transfer` stops a stuck session.
+2. `download_from_y` with `path` and `localFolder`. The first answer is `transferId`, `statusTool` and `state` `preparing`. Call `wait_for_transfer` until the download command appears (`STILL_IN_PROGRESS` with the command). For an international account that command appears only after `SYNC_OUTPUT_TO_S3` has finished. Then run that command and `wait_for_transfer` until `ready` or `failed`. A folder with more than 2000 files is allowed. A missing path is `NOT_FOUND`.
 
 | Tool | | What it does |
 |---|---|---|
 | `get_storage` | Read | How much Z: (input) and Y: (output) hold: `usedBytes`, `limitBytes`, `freeBytes`. |
 | `list_files` | Read | The folders and files directly in a folder of Z: or Y:, with size and time. No image has to run. Parameters: `drive` (`Z` or `Y`), `path` (empty is the root), `offset`, `limit` (1–500, default 100). `nextOffset`: there are more. |
-| `upload_to_z` | Write | How to put one local file on the account's Z: drive (input, mounted by every image). Parameters: `path` (relative to the Z: root, `/` between folders, folders are created), `sizeBytes`. `method` `sftp`: one POST, the file is on Z: at once. `method` `multipart`: run `script`, then call `complete_z_upload`. The script sends 8 parts at a time and retries; run again after a stop, it sends only the missing parts (until `resumableUntil`, 48 hours). The file reaches Z: a few minutes later. |
-| `get_z_upload_urls` | Read | Part urls of a multipart upload, for a client that sends the parts itself instead of running the script. They expire after 30 minutes; call again for fresh ones. Parameters: `staging`, `path`, `uploadId` from `upload_to_z`, `fromPart` (1 is the first part), `count` 1–100 (default 100). |
-| `complete_z_upload` | Write | Finishes a multipart upload after every part is sent, then queues the copy onto Z:. Parameters: `staging`, `path`, `uploadId`. `UPLOAD_PARTS_MISSING`: run the script again first. |
-| `download_from_y` | Read | How to fetch a file, or the files of a folder, from the account's Y: drive (output). Parameter: `path` relative to the Y: root, for example `renders/frame_0001.png` or `renders`. Run `script`: it fetches several ranges at a time and retries; run again after a stop, it fetches only the rest. A folder answers at most 2000 files: with many files, zip them on the image first. `method` `requested` with message `SYNC_REQUESTED`: the files are still only on the machine and a copy is in progress; call again in a few minutes. |
+| `upload_to_z` | Write | Puts a local file or folder on the account's Z: drive (input, mounted by every image). Parameters: `path` (relative to the Z: root, `/` between folders, folders are created), `localPath` (the file or folder on this computer). Answers `transferId`, `commandWindows` and `commandUnix`: run the command for this computer, then `wait_for_transfer`. Refused with `NO_BALANCE` or `NOT_ENOUGH_SPACE`. |
+| `get_z_upload_urls` | Read | Part urls of a multipart upload, for a client that sends the parts itself. Current uploads do not use this tool. Parameters: `staging`, `path`, `uploadId`, `fromPart` (1 is the first part), `count` 1–100 (default 100). |
+| `complete_z_upload` | Write | Finishes a multipart upload after every part is sent. Current uploads complete themselves. Parameters: `staging`, `path`, `uploadId`. |
+| `download_from_y` | Write | Gets a file, or the files of a folder, from the account's Y: drive (output). Parameters: `path` relative to the Y: root (empty is the whole Y:), `localFolder` (the local folder that receives the files). Wait until the download command appears, run it, then `wait_for_transfer`. |
+| `get_transfer_status` | Read | Snapshot of an upload or download. `state`: `preparing`, `transferring`, `verifying`, `syncing`, `ready`, `failed`. Upload `ready` or hash mismatch includes `sha256`; download never returns `sha256`. `from` / `limit` page folder hashes (max 100). Prefer `wait_for_transfer` to wait. Parameter: `transferId`. |
+| `wait_for_transfer` | Read | Waits until that transfer is `ready` or `failed`. `maxWaitSeconds` is 5–42, default 40. `SUCCESS` only when `ready` or `failed`; `STILL_IN_PROGRESS`: call again. If a download command is present and it is not running yet, run it, then wait again. Parameter: `transferId`. |
+| `cancel_transfer` | Write | Stops an upload or download. The session becomes `failed` with reason `CANCELED` and the Z: path is free again. A transfer already `ready` or `failed` is left as it is. Parameter: `transferId`. |
 | `delete_files` | Write | Deletes one file or folder of Z: or Y:, for good. `dryRun` is true by default: it only answers what would go (`fileCount`, `folderCount`, `bytes`). Call it with `dryRun` false after the customer agrees. Parameters: `drive`, `path` (never the root), `dryRun`. Needs the `delete` permission. |
-| `get_sync_jobs` | Read | The account's sync jobs, newest first: the copies between iRender's storage and Z: / Y: (the job `complete_z_upload` queued, or the one `download_from_y` requested). `state` `queued` / `running`: still copying; `done`: the file is on Z: or ready on Y:; `failed` / `canceled`: try again. Parameters: `jobId` (0 = the latest jobs), `limit` 1–50 (default 10). |
-| `import_to_z` | Write | Downloads a share link straight into Z:: Google Drive, Dropbox, OneDrive, pCloud, or a direct http(s) link. The link must open for anyone who has it. A file already there is kept. Parameters: `url`, `folder`. Answers a sync job (`get_sync_jobs`). |
+| `get_sync_jobs` | Read | The account's sync jobs, newest first: the copies between iRender's storage and Z: / Y:, including `import_to_z`. `state` `queued` / `running`: still copying; `done`: the file is on Z: or ready on Y:; `failed` / `canceled`: try again. Parameters: `jobId` (0 = the latest jobs), `limit` 1–50 (default 10). |
+| `list_y` | Read | Live files on Y: (the NAS, not the download copy): `name`, `size`, `mtime`, `fileCount`. Parameters: `path`, `modifiedAfter` (ISO-8601), `from`, `limit` 1–500 (default 100). Does not return a key. |
+| `read_y_text` | Read | Tail of a live Y: text file (render log). UTF-8 and UTF-16LE. Parameters: `path`, `tailLines` 1–500 (default 80). Does not return a key. |
+| `wait_for_y` | Read | Waits until live Y: has at least `minFiles` files under `path`. `maxWaitSeconds` 5–42, default 40. `SUCCESS` when there are enough files; `STILL_IN_PROGRESS`: call again. Answers `fileCount` and `lastFileAgeSeconds`. Use this while a render is writing frames. |
+| `get_import_config` | Read | Whether Import into Z: is on, which share-link kinds work (`GoogleDrive`, `Dropbox`, `PCloud`, `OneDrive`, `Direct`), whether bucket import is on, and whether Google Drive folders can be imported. `IMPORT_DISABLED`: the feature is off here. |
+| `check_import_link` | Read | Checks a share link without queueing it: provider, refusal (`None` = it can be imported), and `folder` true for a Google Drive folder. Does not download anything. Parameter: `url`. |
+| `import_into_z` | Write | Import into Z: as on the desktop and web File transfer page. Downloads a share link into a Z: folder (empty `folder` = Z: root). Parameters: `url`, `folder`. Answers `jobId` and `data.job.id`: call `wait_for_import` until `done`, `failed` or `canceled`, then `list_files` on `destPath`. `destPath` is set as soon as the Drive name is known, including while queued or running. `IMPORT_REFUSED` carries `reason`. Does not take bucket keys. |
+| `import_bucket_into_z` | Write | Import into Z: from a bucket, container or share with the customer's keys. `kind`: `AwsS3`, `CloudflareR2`, `Wasabi`, `BackblazeB2`, `GoogleCloudStorage`, `DigitalOceanSpaces`, `AzureBlob`, `AzureFiles`. Keys are sealed and never returned. Ask for the keys; never repeat them in the chat. Then `wait_for_import`. `IMPORT_BUCKET_INVALID` names the wrong field. |
+| `list_imports` | Read | Import into Z: jobs of the last day, newest first: `id`, `state` `queued` / `running` / `done` / `failed` / `canceled`, `title`, `provider`, `folder`, `destPath`, `bytesTransferred`, `bytesTotal`, `log`, `reason`. Parameters: `jobId` (0 = the latest), `limit` 1–50. Never returns keys. Prefer `wait_for_import` to wait. |
+| `wait_for_import` | Read | Waits until an Import into Z: job is `done`, `failed` or `canceled`. `maxWaitSeconds` 5–42, default 40. `SUCCESS` means the job already finished in that call; `STILL_IN_PROGRESS`: call again. A failed job carries `log` and `reason`. Parameter: `jobId`. |
+| `cancel_import` | Write | Stops a waiting or running Import into Z: job. The partial file is removed. Parameter: `jobId`. |
+| `import_to_z` | Write | Downloads a share link straight into Z: on iRender's servers: Google Drive, Dropbox, OneDrive, pCloud, or a direct http(s) link. The link must open for anyone who has it. A file already there is kept; the new one gets another name. Parameters: `url`, `folder`. Answers a sync job (`get_sync_jobs`). Prefer `import_into_z` when Import into Z: is on. |
 | `copy_z_to_y` | Write | Copies a file or folder of Z: to Y:. Parameters: `path`, `folder`, `overwrite` (default false), `idempotencyKey`. |
 | `list_image_files` | Read | The files on the C: drive of a Windows image that is OFF, without booting it. Parameters: `imageId`, `path`, `offset`, `limit` 1–500. `STILL_IN_PROGRESS`: the disk is being opened, call again. |
 | `copy_image_to_y` | Write | Copies a file or folder from the C: drive of a Windows image that is OFF to Y:, free of charge. Do not boot the image until it is done. Parameters: `imageId`, `path`, `folder`, `overwrite`, `idempotencyKey`. |
 | `get_copy_jobs` | Read | The copies to Y:, newest first: state, bytes and files copied, error. Parameters: `jobId` (0 = the latest), `limit` 1–50. |
 | `cancel_copy` | Write | Stops a copy to Y:. What is already copied stays. Parameter: `jobId`. |
 
-Refusals for this group, in `message`: `BAD_PATH`, `BAD_SIZE`, `BAD_UPLOAD`, `UPLOAD_PARTS_MISSING`, `UPLOAD_NOT_FOUND`, `FILE_TOO_LARGE`, `FILE_TRANSFER_DISABLED`, `FILE_TRANSFER_UNAVAILABLE`, `FILE_TRANSFER_FAILED`, `IMPORT_LINK_REFUSED` (`data.reason` says why), `ALREADY_ON_Y` (ask before `overwrite` true). `SYNC_REQUESTED` is a success (`errorCode` 1) that means the Y: copy is not ready yet.
+Refusals for this group, in `message`: `BAD_PATH`, `BAD_UPLOAD`, `FILE_TOO_LARGE`, `FILE_TRANSFER_DISABLED`, `FILE_TRANSFER_UNAVAILABLE`, `FILE_TRANSFER_FAILED`, `TRANSFER_NOT_FOUND`, `COMMAND_NOT_RUN`, `HASH_MISMATCH`, `CANCELED`, `EMPTY_FOLDER`, `NOT_FOUND`, `NOT_A_FILE`, `NO_BALANCE`, `NOT_ENOUGH_SPACE`, `IMPORT_DISABLED`, `IMPORT_REFUSED`, `IMPORT_LINK_REFUSED` (`data.reason` says why), `IMPORT_BUSY`, `IMPORT_NOT_FOUND`, `IMPORT_BUCKET_INVALID`, `ALREADY_ON_Y` (ask before `overwrite` true).
 
 ## Links
 
